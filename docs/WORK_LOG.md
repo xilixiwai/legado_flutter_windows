@@ -1,5 +1,16 @@
 # 开发交接日志
 
+## 安卓 Web Service 进度同步第 2 步接力收口（2026-12-09，无版本变更）
+
+- **目标与验收**：选项 A 采用较新手机进度、原始章节索引映射、UTF-16 字符分页定位、成功显示后提示与 CAS 消费 pending `PASS`；短探测超时／离线降级、本地较新进度保护、导入 pending 离线恢复 `PASS`；初始恢复与尺寸重排不反向回写 `PASS`；翻页／边界预览／切章／目录／搜索／书签／异步 TTS 上报 remoteChapterIndex、页首字符偏移、标题和时间 `PASS`；加载中退出冻结旧页、2 秒有界 flush、拒绝迟到加载及本地落盘 `PASS`。缺正文时保留 pending、不提示成功、不更新本地进度时间，退出重开仍能恢复 `PASS`。指定自动验证、格式／编码／diff `PASS`；真实设备／实窗／长期运行 `UNVERIFIED`，不属于本轮隔离源码验收。
+- **实际完成／未完成**：沿现有接缝补齐同步观察、开书恢复、返回／PopScope／关窗与 dispose；绑定 TOC／正文优先按服务器和远程身份隔离，普通目录不得作为 Android 坐标。补真实绑定全文搜索、无 source 的远程预载／批量缓存及 scoped presence、换绑后的详情目录重查、普通 forceRefresh 透传；付费动作换为普通目录后撤销远程索引有效标记。修复继承草稿加载期挡住已派发目录导航的回归，保留旧搜索归属断言。四条不变量复核：generation／mounted／exit 门禁有效；冻结页保留旧章坐标与图片引用；退出增加保存 epoch 防止迟到保存夺回坐标；ui.Image 仍延后至替换帧绘制且无 live／snapshot 持有后释放。未大拆 read_page.dart。
+- **修改范围**：基线 `master / 1a03376da1df18fd99ddbc808ec051add974934b`，保留第 1／2 步继承改动；合并待交付为 10 个生产、10 个测试、2 个文档路径，完整显式清单见 `build/task-tmp/web-service-sync-step2-20261209/modified-files.md`。本次继续修订仅 read_page、chapter_preloader、book_info、对应三份测试及本日志；其他继承文件与接手快照比对保留原字节。未改版本／CHANGELOG、依赖、schema、生成代码、Release／BAT／dist；无关未跟踪资产保留。未执行 git add／commit／push，不访问真实 data/legado.db。
+- **证据与验证**：证据根 `build/task-tmp/web-service-sync-step2-20261209/`。`resume-targeted-final-2-result.json`：15 文件 175 项全部通过、无跳过、退出 0、47.494 秒；覆盖全部 web_service_*、chapter_provider／book_info 绑定、close_diagnostics、preloader／batch presence、新增 ReadPage 10 项及搜索归属／进度恢复／EPUB 图片生命周期。`resume-recovery-focused-result.json`：ReadPage 10 项通过、退出 0、12.036 秒，含缺正文退出重开。`resume-analyze-final-result.json`：`dart analyze --fatal-infos lib` 加全部新增／修改及相关测试共 11 文件，退出 0／No issues found、19.812 秒。SDK dart.exe 运行 flutter_tools.snapshot，等价 `flutter test --no-pub --reporter expanded --concurrency=1` 加 manifest 中原测试导入 wrapper；先加载既有 DLL 再切任务 runtime，数据库仅内存、HTTP 仅 Fake adapter／127.0.0.1。20 份 Dart 格式零变化；22 路径编码及最终 diff 门禁见 `delivery-verification.json`。全部检查有 30 秒静默 watchdog，无触发。
+- **未验证与风险**：未启动／构建日常程序、未连接真实 Android 或读写真实资料库，未做 Windows 输入／DPI／30 分钟持续验收。标题清理、替换规则或样式处理后的跨端 UTF-16 坐标完全一致性仍需真机核对。目录缓存图标仍按普通 content key 查询，手机 scoped 缓存可能显示为未缓存；相邻展示限制本轮未扩展。早期失败保留记录，最终结果覆盖修后版本；已处理目录门禁回归、缩放等待、夹具构造参数／同章等待及路由过渡重复文本计数，未放宽坐标／消费／退出断言。
+- **当前状态与负责人**：指定源码收口及离线自动验收 `DONE`，owner=`/root`。`reader_contract_review`、`regression_review` 独立只读；真实搜索、空正文消费、forceRefresh、目录标记／回调、remote 批量缓存、旧绑定 ready 复用建议均采纳并映射验证；缓存图标建议留后续，不声称完整缓存 UI 验收。独占测试／分析均自然退出，无后台测试窗口或服务。沙盒 SDK lockfile／分析器子进程受限后按工具审批完成；最终回归一次审批超时未启动，唯一重试成功，未启动不作为测试结果。
+- **下一步或停止条件**：停止扩展，保留未暂存源码和任务证据供本机复核；本轮不得 git add／commit／push。真实安卓联调、程序集成及实窗验收另行安排，不把离线通过等同于日常程序已更新。恢复快照、wrapper、日志及既有 QuickJS DLL 副本仅在上述任务目录保留至复核；不清理既存 build／设计／书籍资产。
+- **规范版本与来源**：已实际加载 `E:/AI/AiCoding/ai_standards/AI_ENGINEERING_STANDARD.md`，`2.6.0-rc.4` 候选修订版（2026-12-08），与入口一致；本轮用户的 Git／真实数据／30 秒静默限制和源码接力范围优先。
+
 ## 搜索／发现 bookUrl 单值语义修复（2026-12-08，无版本变更）
 
 - **目标与验收**：悠久小说四链接条目的search／explore均取首条单行bookUrl、绝对／相对／协议相对地址、空地址不回退基址 `PASS`；同条目name／author／intro换行与封面JS多值链 `PASS`；WebBook／规则定向回归、严格分析及格式／编码／diff检查 `PASS`。均为隔离离线验收。

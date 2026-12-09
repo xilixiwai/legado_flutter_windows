@@ -17,6 +17,14 @@ typedef ChapterContentLoader =
       String? nextChapterUrl,
     );
 
+typedef RemoteChapterContentLoader =
+    Future<String?> Function(
+      Book book,
+      BookChapter chapter,
+      CacheDao? cacheDao,
+      String? nextChapterUrl,
+    );
+
 class BatchCacheResult {
   const BatchCacheResult({
     required this.total,
@@ -60,6 +68,8 @@ class ChapterPreloader {
   final Map<String, int> _preloadFailures = {};
   final ChapterContentLoader? _defaultContentLoader;
   ChapterContentLoader? _configuredContentLoader;
+  RemoteChapterContentLoader? _remoteContentLoader;
+  String Function(BookChapter chapter)? _configuredContentCacheKey;
 
   ChapterContentLoader? get _contentLoader =>
       _configuredContentLoader ?? _defaultContentLoader;
@@ -74,11 +84,13 @@ class ChapterPreloader {
   bool _preloadDisabled = false;
 
   void configure({
-    required BookSource source,
+    BookSource? source,
     required Book book,
     CacheDao? cacheDao,
     int preloadCount = 3,
     ChapterContentLoader? contentLoader,
+    RemoteChapterContentLoader? remoteContentLoader,
+    String Function(BookChapter chapter)? contentCacheKey,
     Future<void> Function(Map<String, String> variables)?
     onSourceVariablesStored,
   }) {
@@ -86,6 +98,8 @@ class ChapterPreloader {
     _book = book;
     _cacheDao = cacheDao;
     _configuredContentLoader = contentLoader;
+    _remoteContentLoader = remoteContentLoader;
+    _configuredContentCacheKey = contentCacheKey;
     _onSourceVariablesStored = onSourceVariablesStored;
     _maxPreloadCount = preloadCount.clamp(0, 10);
     _preloadDisabled = SourceTypeUtils.isVideoBook(book: book, source: source);
@@ -117,29 +131,43 @@ class ChapterPreloader {
     BookChapter chapter, {
     String? nextChapterUrl,
   }) async {
-    if (_source == null || _book == null) return null;
+    if (_book == null || (_source == null && _remoteContentLoader == null)) {
+      return null;
+    }
 
     final cacheKey = chapter.url;
     _loadingUrls.add(cacheKey);
 
     try {
       final contentLoader = _contentLoader;
-      final content = contentLoader != null
-          ? await contentLoader(
-              _source!,
-              _book!,
-              chapter,
-              _cacheDao,
-              nextChapterUrl,
-            )
-          : await BookContentService.getContent(
-              source: _source!,
-              book: _book!,
-              chapter: chapter,
-              cacheDao: _cacheDao,
-              nextChapterUrl: nextChapterUrl,
-              onSourceVariablesStored: _onSourceVariablesStored,
-            );
+      final remoteContentLoader = _remoteContentLoader;
+      String? content;
+      if (remoteContentLoader != null) {
+        content = await remoteContentLoader(
+          _book!,
+          chapter,
+          _cacheDao,
+          nextChapterUrl,
+        );
+      }
+      if ((content == null || content.isEmpty) && _source != null) {
+        content = contentLoader != null
+            ? await contentLoader(
+                _source!,
+                _book!,
+                chapter,
+                _cacheDao,
+                nextChapterUrl,
+              )
+            : await BookContentService.getContent(
+                source: _source!,
+                book: _book!,
+                chapter: chapter,
+                cacheDao: _cacheDao,
+                nextChapterUrl: nextChapterUrl,
+                onSourceVariablesStored: _onSourceVariablesStored,
+              );
+      }
 
       if (content != null && content.isNotEmpty) {
         _addToCache(cacheKey, content);
@@ -199,7 +227,9 @@ class ChapterPreloader {
     int currentIndex,
     int generation,
   ) async {
-    if (_source == null || _book == null) return;
+    if (_book == null || (_source == null && _remoteContentLoader == null)) {
+      return;
+    }
     if (_preloadDisabled ||
         SourceTypeUtils.isVideoBook(
           book: _book!,
@@ -376,6 +406,17 @@ class ChapterPreloader {
     required CacheDao cacheDao,
     required String? nextChapterUrl,
   }) async {
+    final remoteLoader = _remoteContentLoader;
+    if (remoteLoader != null) {
+      final content = await remoteLoader(
+        _book!,
+        chapter,
+        cacheDao,
+        nextChapterUrl,
+      );
+      if (content != null && content.isNotEmpty) return content;
+    }
+    if (_source == null) return null;
     final configuredLoader = _configuredContentLoader;
     if (configuredLoader != null) {
       final primaryContent = await configuredLoader(
@@ -440,7 +481,7 @@ class ChapterPreloader {
     final batchGeneration = ++_batchCacheGeneration;
     bool isCancelled() => batchGeneration != _batchCacheGeneration;
 
-    if (_source == null || _book == null) {
+    if (_book == null || (_source == null && _remoteContentLoader == null)) {
       return const BatchCacheResult(
         total: 0,
         processed: 0,
@@ -495,14 +536,16 @@ class ChapterPreloader {
     var checkedThrough = start - 1;
     var cached = <String, int>{};
     final checkedKeys = <String>{};
+    String contentKey(BookChapter chapter) =>
+        _configuredContentCacheKey?.call(chapter) ??
+        BookContentService.contentCacheKey(_book!.bookUrl, chapter.url);
 
     Future<void> checkWindow(int from) async {
       final windowEnd = from + CacheDao.presenceBatchSize - 1;
       checkedThrough = windowEnd < end ? windowEnd : end;
       cached = await cacheDao.getValidCacheMetadata([
         for (var j = from; j <= checkedThrough; j++)
-          if (!chapters[j].isVolume)
-            BookContentService.contentCacheKey(_book!.bookUrl, chapters[j].url),
+          if (!chapters[j].isVolume) contentKey(chapters[j]),
       ], isCancelled: isCancelled);
       checkedKeys.clear();
     }
@@ -526,10 +569,7 @@ class ChapterPreloader {
       }
 
       // 按窗口检查持久化缓存，不把已缓存章节的完整正文读回 Dart。
-      final cacheKey = BookContentService.contentCacheKey(
-        _book!.bookUrl,
-        chapter.url,
-      );
+      final cacheKey = contentKey(chapter);
       final deadline = cached[cacheKey];
       if (i > checkedThrough ||
           (checkedKeys.contains(cacheKey) && !cached.containsKey(cacheKey)) ||

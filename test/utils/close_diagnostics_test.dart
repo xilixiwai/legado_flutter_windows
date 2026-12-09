@@ -233,8 +233,11 @@ void main() {
           '${directory.path}/progress.json';
       ProgressWriteQueue.resetForTesting();
       final blocked = Completer<void>();
+      final remoteFlush = Completer<bool>();
       final destroyed = Completer<void>();
       var destroyCount = 0;
+      var captureCount = 0;
+      var flushCount = 0;
       const windowChannel = MethodChannel('window_manager');
       messenger.setMockMethodCallHandler(windowChannel, (call) async {
         if (call.method == 'destroy') {
@@ -243,6 +246,14 @@ void main() {
         }
         return null;
       });
+      final registration = WindowUtils.registerWebServiceProgressSync(
+        capture: () => captureCount++,
+        flush: (timeout) {
+          expect(timeout, const Duration(seconds: 2));
+          flushCount++;
+          return remoteFlush.future;
+        },
+      );
       try {
         ProgressWriteQueue.enqueue(() => blocked.future);
         final guard = WindowUtils.createCloseGuardForTesting();
@@ -251,8 +262,21 @@ void main() {
         guard.onWindowClose();
         await destroyed.future.timeout(const Duration(seconds: 5));
         expect(watch.elapsedMilliseconds, greaterThanOrEqualTo(2900));
+        expect(watch.elapsedMilliseconds, lessThan(4500));
         expect(destroyCount, 1);
+        expect(captureCount, 1, reason: '关窗请求须先冻结最后可见进度');
+        expect(flushCount, 1, reason: '关窗守卫须启动有界远程 flush');
         expect(ProgressWriteQueue.pendingCount, 1);
+        expect(
+          events.any(
+            (e) =>
+                e['event'] == 'web_service_progress_flush' &&
+                e['result'] == 'failed' &&
+                e['phase'] == 'end',
+          ),
+          isTrue,
+          reason: '远程 flush 超时后窗口仍应关闭',
+        );
         expect(
           events.any(
             (e) => e['event'] == 'progress_flush' && e['result'] == 'timeout',
@@ -280,6 +304,9 @@ void main() {
           isTrue,
         );
       } finally {
+        registration.unregister();
+        WindowUtils.resetWebServiceProgressSyncForTesting();
+        if (!remoteFlush.isCompleted) remoteFlush.complete(false);
         if (!blocked.isCompleted) blocked.complete();
         await ProgressWriteQueue.flush();
         messenger.setMockMethodCallHandler(windowChannel, null);

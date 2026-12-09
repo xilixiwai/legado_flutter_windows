@@ -27,6 +27,8 @@ import '../../model/local_book/txt_parser.dart';
 import '../../model/local_book/local_book_reader_service.dart';
 import '../../model/temp_progress_manager.dart';
 import '../../model/web_file_download_service.dart';
+import '../../model/web_service_book_binding.dart';
+import '../../model/web_service_reader_service.dart';
 import '../reader/read_page.dart';
 import '../reader/chapter_word_count_controller.dart';
 import '../reader/manga_reader_page.dart';
@@ -71,6 +73,7 @@ class _BookInfoPageState extends State<_BookInfoBody> {
   String? _loadingLocalStatsBookUrl;
   bool _isDownloadingWebFile = false;
   CancelToken? _downloadCancelToken;
+  String? _serviceBoundBookUrl;
 
   @override
   void dispose() {
@@ -170,7 +173,7 @@ class _BookInfoPageState extends State<_BookInfoBody> {
   }
 
   /// 预加载章节列表（不阻塞 UI，确保目录页数据 ready）
-  void _preloadChapters() async {
+  Future<void> _preloadChapters() async {
     // 必须先判断 mounted：调用方在 await 网络请求之后才触发本方法，
     // 若用户此时已退出详情页，读取 context 会直接抛异常。
     if (!mounted) {
@@ -183,6 +186,15 @@ class _BookInfoPageState extends State<_BookInfoBody> {
       return;
     }
     if (SourceTypeUtils.isWebFileBook(book)) return;
+
+    final binding = await WebServiceReaderService.getBinding(
+      CacheDao(context.read<AppDatabase>()),
+      book.bookUrl,
+    );
+    if (!mounted) return;
+    if (binding != null && _serviceBoundBookUrl != book.bookUrl) {
+      setState(() => _serviceBoundBookUrl = book.bookUrl);
+    }
 
     final chapterProvider = context.read<ChapterProvider>();
     final state = chapterProvider.getState(book.bookUrl);
@@ -198,7 +210,7 @@ class _BookInfoPageState extends State<_BookInfoBody> {
       LogHelper.info('[目录预加载] 目录正在加载中，跳过重复请求');
       return;
     }
-    if (state.isReady) {
+    if (state.isReady && binding == null) {
       LogHelper.info('[目录预加载] 目录已可用，跳过: count=$chapterCount');
       return;
     }
@@ -227,6 +239,10 @@ class _BookInfoPageState extends State<_BookInfoBody> {
         book.origin == AppConstants.localOrigin ||
         book.origin == AppConstants.localBookOrigin;
   }
+
+  bool _hasWebServiceBinding(Book book) =>
+      book.origin == WebServiceBookBinding.localOrigin ||
+      _serviceBoundBookUrl == book.bookUrl;
 
   void _ensureLocalBookStats(Book? book) {
     if (book == null || !_isLocalBook(book)) {
@@ -475,7 +491,7 @@ class _BookInfoPageState extends State<_BookInfoBody> {
         source?.bookSourceType == SourceTypeUtils.bookSourceTypeFile) {
       return;
     }
-    if (source == null) {
+    if (source == null && !_hasWebServiceBinding(book)) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
@@ -1016,7 +1032,9 @@ class _BookInfoPageState extends State<_BookInfoBody> {
       );
     }
     final canLoadToc =
-        book.tocUrl.isNotEmpty || (source != null && !_isLocalBook(book));
+        _hasWebServiceBinding(book) ||
+        book.tocUrl.isNotEmpty ||
+        (source != null && !_isLocalBook(book));
     return Padding(
       padding: EdgeInsets.symmetric(horizontal: layout.pagePadding),
       child: Row(
@@ -1329,7 +1347,9 @@ class _BookInfoPageState extends State<_BookInfoBody> {
   void _showChapterList(Book book) async {
     final source = widget.source ?? context.read<BookDetailProvider>().source;
     final canLoadToc =
-        book.tocUrl.isNotEmpty || (source != null && !_isLocalBook(book));
+        _hasWebServiceBinding(book) ||
+        book.tocUrl.isNotEmpty ||
+        (source != null && !_isLocalBook(book));
     if (!canLoadToc) {
       ScaffoldMessenger.of(
         context,

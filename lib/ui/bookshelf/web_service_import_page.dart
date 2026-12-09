@@ -82,7 +82,10 @@ class _WebServiceImportPageState extends State<WebServiceImportPage> {
             .toSet();
         _selectedBookIndexes = {
           for (var index = 0; index < snapshot.books.length; index++)
-            if (!WebServiceImportService.isLocalBook(snapshot.books[index]))
+            if (_isImportableBook(
+              snapshot.books[index],
+              _eligibilitySources(snapshot),
+            ))
               index,
         };
         _sourceOverrides = {};
@@ -110,14 +113,47 @@ class _WebServiceImportPageState extends State<WebServiceImportPage> {
     return result.values.toList();
   }
 
-  List<int> _onlineBookIndexes(WebServiceSnapshot snapshot) => [
-    for (var index = 0; index < snapshot.books.length; index++)
-      if (!WebServiceImportService.isLocalBook(snapshot.books[index])) index,
-  ];
+  List<BookSource> _eligibilitySources(WebServiceSnapshot snapshot) => {
+    for (final source in context.read<BookSourceProvider>().allSources)
+      source.bookSourceUrl: source,
+    for (final source in snapshot.sources) source.bookSourceUrl: source,
+  }.values.toList();
+
+  bool _isImportableBook(
+    Book book,
+    Iterable<BookSource> sources, {
+    String? sourceOverride,
+  }) {
+    final source = WebServiceImportService.isLocalBook(book)
+        ? null
+        : WebServiceImportService.matchBook(book, sources).source;
+    if (!WebServiceImportService.isSupportedTextBook(book, source: source)) {
+      return false;
+    }
+    final override = sourceOverride == null
+        ? null
+        : sources
+              .where((source) => source.bookSourceUrl == sourceOverride)
+              .firstOrNull;
+    return WebServiceImportService.isSupportedTextBook(book, source: override);
+  }
+
+  List<int> _importableBookIndexes(WebServiceSnapshot snapshot) {
+    final sources = _eligibilitySources(snapshot);
+    return [
+      for (var index = 0; index < snapshot.books.length; index++)
+        if (_isImportableBook(
+          snapshot.books[index],
+          sources,
+          sourceOverride: _sourceOverrides[index],
+        ))
+          index,
+    ];
+  }
 
   List<int> _visibleBookIndexes(WebServiceSnapshot snapshot) {
     final query = _bookQuery.trim().toLowerCase();
-    final indexes = _onlineBookIndexes(snapshot);
+    final indexes = _importableBookIndexes(snapshot);
     if (query.isEmpty) return indexes;
     return indexes.where((index) {
       final book = snapshot.books[index];
@@ -140,7 +176,7 @@ class _WebServiceImportPageState extends State<WebServiceImportPage> {
   }
 
   void _toggleBooks(WebServiceSnapshot snapshot) {
-    final indexes = _onlineBookIndexes(snapshot);
+    final indexes = _importableBookIndexes(snapshot);
     final allSelected = indexes.every(_selectedBookIndexes.contains);
     setState(() {
       if (allSelected) {
@@ -166,9 +202,16 @@ class _WebServiceImportPageState extends State<WebServiceImportPage> {
       final selectedSources = snapshot.sources
           .where((source) => _selectedSourceUrls.contains(source.bookSourceUrl))
           .toList();
+      final eligibleSources = _eligibilitySources(snapshot);
       final selectedBooks = <Book>[
         for (var index = 0; index < snapshot.books.length; index++)
-          if (_selectedBookIndexes.contains(index)) snapshot.books[index],
+          if (_selectedBookIndexes.contains(index) &&
+              _isImportableBook(
+                snapshot.books[index],
+                eligibleSources,
+                sourceOverride: _sourceOverrides[index],
+              ))
+            snapshot.books[index],
       ];
       final sourceOverrides = <String, String>{
         for (final entry in _sourceOverrides.entries)
@@ -181,6 +224,7 @@ class _WebServiceImportPageState extends State<WebServiceImportPage> {
         selectedBooks,
         sourceProvider.allSources,
         sourceOverrides: sourceOverrides,
+        knownRemoteSources: snapshot.sources,
         serverUrl: snapshot.serverUrl,
         onProgress: (processed, total) async {
           if (!mounted) return;
@@ -195,7 +239,7 @@ class _WebServiceImportPageState extends State<WebServiceImportPage> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            '书源写入 $sourceCount；书籍新增 ${result.imported}、合并 ${result.merged}、未匹配 ${result.unmatched}',
+            '书源写入 $sourceCount；书籍新增 ${result.imported}、合并 ${result.merged}、未匹配 ${result.unmatched}、不支持 ${result.skippedUnsupported}',
           ),
         ),
       );
@@ -292,12 +336,12 @@ class _WebServiceImportPageState extends State<WebServiceImportPage> {
 
   Widget _buildSnapshot(WebServiceSnapshot snapshot) {
     final sources = _availableSources(snapshot);
-    final onlineIndexes = _onlineBookIndexes(snapshot);
+    final importableIndexes = _importableBookIndexes(snapshot);
     final visibleIndexes = _visibleBookIndexes(snapshot);
     final selectedSourceCount = snapshot.sources
         .where((source) => _selectedSourceUrls.contains(source.bookSourceUrl))
         .length;
-    final selectedBookCount = onlineIndexes
+    final selectedBookCount = importableIndexes
         .where(_selectedBookIndexes.contains)
         .length;
     return CustomScrollView(
@@ -306,7 +350,7 @@ class _WebServiceImportPageState extends State<WebServiceImportPage> {
           child: Padding(
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
             child: Text(
-              '读取到 ${snapshot.sources.length} 个书源、${snapshot.books.length} 本书；本地文件 ${snapshot.localBookCount} 本将跳过',
+              '读取到 ${snapshot.sources.length} 个书源、${snapshot.books.length} 本书；Android 本地文本通过服务读取，音频、漫画等非文本书籍将跳过',
             ),
           ),
         ),
@@ -363,9 +407,9 @@ class _WebServiceImportPageState extends State<WebServiceImportPage> {
         const SliverToBoxAdapter(child: Divider()),
         SliverToBoxAdapter(
           child: _buildSelectionHeader(
-            title: '在线书籍',
+            title: '文本书籍',
             selectedCount: selectedBookCount,
-            totalCount: onlineIndexes.length,
+            totalCount: importableIndexes.length,
             onToggle: () => _toggleBooks(snapshot),
           ),
         ),
@@ -388,7 +432,7 @@ class _WebServiceImportPageState extends State<WebServiceImportPage> {
           child: Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
             child: Text(
-              '显示 ${visibleIndexes.length} / ${onlineIndexes.length} 本在线书',
+              '显示 ${visibleIndexes.length} / ${importableIndexes.length} 本文本书',
             ),
           ),
         ),
@@ -456,7 +500,7 @@ class _WebServiceImportPageState extends State<WebServiceImportPage> {
             source: overrideSource,
           );
     final matchText = local
-        ? 'Android 本地文件，Windows 无法读取'
+        ? 'Android 本地文本，通过 Web Service 远程读取'
         : match!.isResolved
         ? '匹配书源：${match.source!.bookSourceName.isEmpty ? match.source!.bookSourceUrl : match.source!.bookSourceName}'
         : match.kind == WebServiceSourceMatchKind.ambiguous
@@ -464,7 +508,7 @@ class _WebServiceImportPageState extends State<WebServiceImportPage> {
         : '未匹配书源，导入后等待同 host 书源';
     return CheckboxListTile(
       value: _selectedBookIndexes.contains(index),
-      onChanged: local || _importing
+      onChanged: _importing
           ? null
           : (selected) {
               setState(() {

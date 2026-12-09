@@ -54,13 +54,16 @@ import '../../providers/read_config_provider.dart';
 import '../../model/chapter_preloader.dart';
 import '../../model/progress_write_queue.dart';
 import '../../model/book_content.dart';
+import '../../model/web_service_book_binding.dart';
 import '../../model/web_service_reader_service.dart';
+import '../../model/web_service_progress_sync_controller.dart';
 import '../../loader/web_view_loader.dart';
 import '../../data/dao/cache_dao.dart';
 import '../../data/dao/cookie_dao.dart';
 import '../../model/content_processor.dart';
 import '../../model/text_search_service.dart';
 import '../../utils/source_variable_utils.dart';
+import '../../utils/window_utils.dart';
 import 'tts_control_bar.dart';
 import 'tts_settings_dialog.dart';
 import 'tts_page_tracker.dart';
@@ -286,6 +289,9 @@ class _ReaderDisplaySnapshot {
   final List<TextPage> pages;
   final int chapterIndex;
   final int pageIndex;
+  final int? remoteChapterIndex;
+  final int? remoteCharOffset;
+  final String? remoteChapterTitle;
   final ReadConfig displayConfig;
   final ReadView view;
 
@@ -293,9 +299,28 @@ class _ReaderDisplaySnapshot {
     required this.pages,
     required this.chapterIndex,
     required this.pageIndex,
+    required this.remoteChapterIndex,
+    required this.remoteCharOffset,
+    required this.remoteChapterTitle,
     required this.displayConfig,
     required this.view,
   });
+}
+
+class _WebServiceCharacterRestore {
+  const _WebServiceCharacterRestore({
+    required this.binding,
+    required this.progress,
+    required this.displayChapterIndex,
+    required this.consumePending,
+    required this.applyOffset,
+  });
+
+  final WebServiceBookBinding binding;
+  final WebServiceBookProgress progress;
+  final int displayChapterIndex;
+  final bool consumePending;
+  final bool applyOffset;
 }
 
 class ReadPage extends StatefulWidget {
@@ -366,8 +391,20 @@ class _ReadPageState extends State<ReadPage>
   final ChapterPreloader _preloader = ChapterPreloader();
   CacheDao? _cacheDao;
   BookSource? _runtimeSource;
+  WebServiceBookBinding? _webServiceBinding;
+  bool _webServiceDirectoryReady = false;
+  bool _webServiceVisibleContentReady = false;
   String? _webServiceServer;
   WebServiceReaderService? _webServiceReader;
+  WebServiceProgressSyncController? _webServiceProgressSync;
+  WebServiceProgressSyncRegistration? _webServiceProgressRegistration;
+  _WebServiceCharacterRestore? _pendingWebServiceRestore;
+  int _webServiceRestoreGeneration = 0;
+  bool _webServiceRemoteProbeCompleted = false;
+  bool _webServiceInitialRestoreActive = false;
+  bool _webServiceUserNavigated = false;
+  bool _allowReaderPop = false;
+  bool _exitReaderInProgress = false;
   int _lastPreloadIndex = -1; // 上次触发预加载的章节索引，避免重复触发
 
   // ═══ EPUB 阶段化打开构建（worker isolate）═══
@@ -571,6 +608,7 @@ class _ReadPageState extends State<ReadPage>
   int _currentChapterIndex = 0;
   late int _restoredChapterIndex;
   late int _restoredChapterPos;
+  late int _restoredChapterTime;
   String? _restoredChapterTitle;
   String? _currentCharset;
   bool _isLoading = true;
@@ -674,6 +712,7 @@ class _ReadPageState extends State<ReadPage>
     // 加载正文前再从持久化存储确定恢复来源，暂用调用方进度。
     _restoredChapterIndex = widget.book.durChapterIndex;
     _restoredChapterPos = widget.book.durChapterPos;
+    _restoredChapterTime = widget.book.durChapterTime;
     _restoredChapterTitle = widget.book.durChapterTitle;
     _currentChapterIndex = widget.initialChapterIndex > 0
         ? widget.initialChapterIndex
@@ -857,6 +896,7 @@ class _ReadPageState extends State<ReadPage>
     _wordCounts.cancelPreload();
     _readerService.releaseEpubSession();
     _chapterLoadGeneration++;
+    _webServiceRestoreGeneration++;
     _cancelPendingReflow();
     _preloadStartTimer?.cancel();
     unawaited(_session.end());
@@ -865,6 +905,10 @@ class _ReadPageState extends State<ReadPage>
 
     // 使用同步方式保存进度，确保退出时进度被持久化
     _saveProgressSync();
+    _webServiceProgressRegistration?.unregister();
+    _webServiceProgressRegistration = null;
+    _webServiceProgressSync?.dispose();
+    _webServiceProgressSync = null;
 
     try {
       _bookshelfProvider.markNeedsRefresh(refreshIfVisible: false);
@@ -924,9 +968,35 @@ class _ReadPageState extends State<ReadPage>
   /// 退出阅读器：先落盘进度再 pop。
   /// dispose 在路由动画结束后才执行，而上一页的返回回调此时已经跑完，
   /// 只靠 dispose 保存会让详情页/书架读到上一次的旧进度。
-  void _exitReader() {
+  Future<void> _exitReader() async {
+    if (_exitReaderInProgress || !mounted) return;
+    _prepareReaderExit();
+    final controller = _webServiceProgressSync;
+    if (controller != null) {
+      try {
+        await controller.flush(timeout: const Duration(seconds: 2));
+      } catch (error) {
+        LogHelper.warning('[Reader] 退出前同步手机进度失败', error: error);
+      }
+    }
+    if (!mounted) return;
+    setState(() => _allowReaderPop = true);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) Navigator.maybePop(context);
+    });
+  }
+
+  void _prepareReaderExit() {
+    if (_exitReaderInProgress) return;
+    // Pin the visible page before invalidating a load or awaiting the phone.
+    // A chapter that finishes during flush must not replace this exit position.
+    _freezeReaderDisplay();
+    _exitReaderInProgress = true;
+    _chapterNavigationGeneration++;
+    _chapterLoadGeneration++;
+    _webServiceRestoreGeneration++;
+    _captureFinalWebServiceProgress();
     _saveProgressSync();
-    Navigator.pop(context);
   }
 
   /// 同步保存进度（用于 dispose 中，确保保存完成）
@@ -937,6 +1007,11 @@ class _ReadPageState extends State<ReadPage>
     try {
       // COMMIT完成前仍是旧页；不能让退出队列在新目录之后回写旧坐标。
       final snapshot = _chapterDisplaySnapshot;
+      if (_webServiceBinding != null &&
+          _webServiceDirectoryReady &&
+          !_webServiceVisibleContentReady) {
+        return;
+      }
       if (_encodingCommitInFlight ||
           (snapshot == null && !_hasReadyReaderPage)) {
         return;
@@ -986,17 +1061,18 @@ class _ReadPageState extends State<ReadPage>
       // SQL有书籍行时不用JSON；保留书架传入的较新内存进度回退。
       // 书架列表异步加载不能证明行不存在，JSON清理失败也不能夺回归属。
       final savedBook = await BookDao(_db).getBookByUrl(widget.book.bookUrl);
-      if (!mounted) return;
+      if (!mounted || _exitReaderInProgress) return;
       if (savedBook != null) {
         if (savedBook.durChapterTime >= widget.book.durChapterTime) {
           _restoredChapterIndex = savedBook.durChapterIndex;
           _restoredChapterPos = savedBook.durChapterPos;
+          _restoredChapterTime = savedBook.durChapterTime;
           _restoredChapterTitle = savedBook.durChapterTitle;
         }
       } else {
         final tempProgress = _bookshelfProvider.tempProgress;
         await tempProgress.ensureLoaded();
-        if (!mounted) return;
+        if (!mounted || _exitReaderInProgress) return;
         final saved = tempProgress.getProgress(widget.book.bookUrl);
         if (saved != null) {
           _restoredChapterIndex = saved['chapterIndex'] as int? ?? 0;
@@ -1014,6 +1090,20 @@ class _ReadPageState extends State<ReadPage>
       // 初始化 CacheDao（在线和本地书籍都需要，用于字数缓存）
       _cacheDao = CacheDao(db);
       _webServiceReader = WebServiceReaderService();
+      final binding = await WebServiceReaderService.getBinding(
+        _cacheDao!,
+        widget.book.bookUrl,
+      );
+      if (!mounted || _exitReaderInProgress) return;
+      _webServiceBinding = binding;
+      _webServiceServer = binding?.serverUrl;
+      final probeGeneration = _chapterLoadGeneration;
+      final probeChapterIndex = _currentChapterIndex;
+      final remoteProgressFuture =
+          binding != null && widget.initialChapterIndex <= 0
+          ? _webServiceReader!.fetchRemoteBookProgress(binding: binding)
+          : Future<WebServiceBookProgress?>.value();
+      if (binding != null) _installWebServiceProgressSync(binding);
 
       // 配置章节预加载器（仅在线书源生效）
       final initialSource = _activeSource;
@@ -1026,41 +1116,38 @@ class _ReadPageState extends State<ReadPage>
           onSourceVariablesStored: _persistSourceVariables,
         );
       }
+      if (binding != null) {
+        _configureWebServicePreloader(binding);
+      }
 
       // 离线优先：先恢复普通书源或 Web Service 留在本机的目录，确保已下载
       // 正文继续沿用原章节 URL。没有本机目录时，才尝试手机服务和书源。
-      final boundServer = await WebServiceReaderService.getBoundServer(
-        _cacheDao!,
-        widget.book.bookUrl,
-      );
-      var cachedChapters = await BookChapterListService.getStoredChapterList(
-        book: widget.book,
-        cacheDao: _cacheDao,
-      );
-      if (cachedChapters.isEmpty) {
-        cachedChapters = await WebServiceReaderService.getCachedChapters(
-          _cacheDao!,
-          bookUrl: widget.book.bookUrl,
-        );
-      }
+      var cachedChapters = binding == null
+          ? <BookChapter>[]
+          : await WebServiceReaderService.getCachedChapters(
+              _cacheDao!,
+              bookUrl: widget.book.bookUrl,
+              binding: binding,
+            );
       if (cachedChapters.isNotEmpty) {
         _onlineChapters = cachedChapters;
-        // 保留已绑定服务，正文缓存未命中时仍可再向手机端补取。
-        _webServiceServer = boundServer;
-        LogHelper.info('[Reader] 优先使用本机缓存目录: ${cachedChapters.length} 章');
-      } else if (boundServer != null && boundServer.isNotEmpty) {
+        _webServiceDirectoryReady = true;
+        LogHelper.info('[Reader] 优先使用绑定服务目录缓存: ${cachedChapters.length} 章');
+      } else if (binding != null && binding.serverUrl.isNotEmpty) {
         try {
           final chapters = await _webServiceReader!.fetchChapters(
-            serverUrl: boundServer,
+            serverUrl: binding.serverUrl,
             book: widget.book,
+            binding: binding,
           );
           if (chapters.isNotEmpty) {
-            _webServiceServer = boundServer;
             _onlineChapters = chapters;
+            _webServiceDirectoryReady = true;
             await WebServiceReaderService.saveCachedChapters(
               _cacheDao!,
               bookUrl: widget.book.bookUrl,
               chapters: chapters,
+              binding: binding,
             );
             LogHelper.info(
               '[Reader] 使用 Web Service 缓存目录: ${chapters.length} 章',
@@ -1068,6 +1155,26 @@ class _ReadPageState extends State<ReadPage>
           }
         } catch (e) {
           LogHelper.warning('[Reader] Web Service 目录不可用，回退书源', error: e);
+        }
+      }
+
+      if (!mounted || _exitReaderInProgress) return;
+      // Bound books never let an ordinary source TOC cache shadow the Android
+      // service namespace. It remains a later fallback for regular online books.
+      if (_onlineChapters == null) {
+        cachedChapters = await BookChapterListService.getStoredChapterList(
+          book: widget.book,
+          cacheDao: _cacheDao,
+        );
+        if (cachedChapters.isEmpty && binding == null) {
+          cachedChapters = await WebServiceReaderService.getCachedChapters(
+            _cacheDao!,
+            bookUrl: widget.book.bookUrl,
+          );
+        }
+        if (cachedChapters.isNotEmpty) {
+          _onlineChapters = cachedChapters;
+          LogHelper.info('[Reader] 使用本机目录缓存: ${cachedChapters.length} 章');
         }
       }
 
@@ -1123,6 +1230,23 @@ class _ReadPageState extends State<ReadPage>
 
       // 在线书源已有章节，跳过本地章节加载
       if (_onlineChapters != null && _onlineChapters!.isNotEmpty) {
+        var adoptedWebServiceProgress = false;
+        if (binding != null &&
+            _webServiceDirectoryReady &&
+            widget.initialChapterIndex <= 0) {
+          final remoteProgress = await remoteProgressFuture;
+          if (mounted &&
+              !_exitReaderInProgress &&
+              probeGeneration == _chapterLoadGeneration &&
+              probeChapterIndex == _currentChapterIndex) {
+            adoptedWebServiceProgress = _adoptInitialWebServiceProgress(
+              binding: binding,
+              chapters: _onlineChapters!,
+              remoteProgress: remoteProgress,
+            );
+          }
+        }
+        if (!mounted || _exitReaderInProgress) return;
         // 恢复上次阅读进度（在线书源）
         // 如果指定了 initialChapterIndex（从目录点击跳转），使用它
         if (widget.initialChapterIndex > 0) {
@@ -1130,7 +1254,7 @@ class _ReadPageState extends State<ReadPage>
             '[Restore] 使用指定的 initialChapterIndex=${widget.initialChapterIndex}',
           );
           _currentChapterIndex = widget.initialChapterIndex;
-        } else {
+        } else if (!adoptedWebServiceProgress) {
           // 沿用选定来源的章节进度（不论 rememberPosition 设置）。
           final savedIndex = _restoredChapterIndex;
           LogHelper.info(
@@ -2257,6 +2381,9 @@ class _ReadPageState extends State<ReadPage>
       onSourceVariablesStored: _persistSourceVariables,
     );
     if (!mounted) return;
+    // This replacement came from the ordinary source, so its indices are no
+    // longer proven to be Android chapter coordinates.
+    _webServiceDirectoryReady = false;
     ScaffoldMessenger.of(
       context,
     ).showSnackBar(const SnackBar(content: Text('购买操作完成，已刷新目录和正文')));
@@ -2361,6 +2488,7 @@ class _ReadPageState extends State<ReadPage>
     bool forceRefresh = false,
     bool fromSearch = false,
     bool goToLastPage = false,
+    bool syncAfterLoad = false,
     VoidCallback? onLoaded,
   }) async {
     // 在首个await前撤销冷开预览归属，避免迟到worker在正文加载
@@ -2372,6 +2500,7 @@ class _ReadPageState extends State<ReadPage>
     final chapterIndex = _currentChapterIndex;
     bool isLoadActive() =>
         mounted &&
+        !_exitReaderInProgress &&
         loadGeneration == _chapterLoadGeneration &&
         chapterIndex == _currentChapterIndex;
     _freezeReaderDisplay();
@@ -2437,46 +2566,52 @@ class _ReadPageState extends State<ReadPage>
       // 当前章
       String content;
       if (_onlineChapters != null && chapterIndex < _onlineChapters!.length) {
-        // 在线书源：优先使用预加载缓存（forceRefresh 时跳过）
+        // A bound Web Service's namespace is authoritative for this book.
+        // Ordinary preloader memory belongs to the source URL namespace and
+        // must not shadow the phone's chapter body.
         final onlineChapter = _onlineChapters![chapterIndex];
-        String? cached;
-        if (!forceRefresh) {
-          cached = _preloader.getCachedContent(onlineChapter);
-        }
-        if (cached != null && cached.isNotEmpty) {
-          content = cached;
-        } else {
+        if (_webServiceBinding != null) {
           content =
               await _loadWebServiceChapterContent(
                 chapter: onlineChapter,
-                chapterIndex: chapterIndex,
                 forceRefresh: forceRefresh,
               ) ??
               '';
-          if (content.trim().isEmpty && _activeSource != null) {
-            try {
-              LogHelper.debug(
-                '[Reader] ${forceRefresh ? "强制刷新" : "Web Service 与本机缓存均未命中"}，回退书源: ${onlineChapter.title}',
-              );
-              content =
-                  await BookContentService.getContent(
-                    source: _activeSource!,
-                    book: widget.book,
-                    chapter: onlineChapter,
-                    cacheDao: _cacheDao,
-                    forceRefresh: forceRefresh,
-                    nextChapterUrl: _onlineNextChapterUrl(chapterIndex),
-                    onChapterUpdated: _applyOnlineChapterUpdate,
-                    onSourceVariablesStored: _persistSourceVariables,
-                  ) ??
-                  '';
-            } catch (e) {
-              LogHelper.error(
-                '[Reader] 加载章节失败: ${onlineChapter.title}',
-                error: e,
-              );
-              content = '';
-            }
+        } else {
+          final cached = forceRefresh
+              ? null
+              : _preloader.getCachedContent(onlineChapter);
+          content =
+              cached ??
+              await _loadWebServiceChapterContent(
+                chapter: onlineChapter,
+                forceRefresh: forceRefresh,
+              ) ??
+              '';
+        }
+        if (content.trim().isEmpty && _activeSource != null) {
+          try {
+            LogHelper.debug(
+              '[Reader] ${forceRefresh ? "强制刷新" : "Web Service 与本机缓存均未命中"}，回退书源: ${onlineChapter.title}',
+            );
+            content =
+                await BookContentService.getContent(
+                  source: _activeSource!,
+                  book: widget.book,
+                  chapter: onlineChapter,
+                  cacheDao: _cacheDao,
+                  forceRefresh: forceRefresh,
+                  nextChapterUrl: _onlineNextChapterUrl(chapterIndex),
+                  onChapterUpdated: _applyOnlineChapterUpdate,
+                  onSourceVariablesStored: _persistSourceVariables,
+                ) ??
+                '';
+          } catch (e) {
+            LogHelper.error(
+              '[Reader] 加载章节失败: ${onlineChapter.title}',
+              error: e,
+            );
+            content = '';
           }
         }
       } else {
@@ -2553,6 +2688,7 @@ class _ReadPageState extends State<ReadPage>
         setState(() {
           _currentChapterIndex = chapterIndex;
           _pages = pages;
+          _webServiceVisibleContentReady = content.trim().isNotEmpty;
           // 优先处理书签跳转：Controller 只交还落点，页码仍由这里写
           final hadPendingJump = _bookmarkCtl.hasPendingJump;
           final jumpTarget = _bookmarkCtl.takeJumpTarget(_currentChapterIndex);
@@ -2581,6 +2717,15 @@ class _ReadPageState extends State<ReadPage>
         });
       }
 
+      if (isLoadActive() && _webServiceVisibleContentReady) {
+        await _applyPendingWebServiceRestore(
+          loadGeneration: loadGeneration,
+          displayChapterIndex: chapterIndex,
+          pages: pages,
+        );
+        if (!isLoadActive()) return;
+      }
+
       _countPageWords();
 
       // 预加载后续章节（仅在线书源生效）
@@ -2600,6 +2745,9 @@ class _ReadPageState extends State<ReadPage>
       }
       // 过期或失败的加载也会结束 Future，只允许成功发布的当前章回调定位。
       if (isLoadActive()) onLoaded?.call();
+      if (isLoadActive() && syncAfterLoad) {
+        _scheduleWebServiceProgressObservation(chapterChanged: true);
+      }
     } catch (e) {
       LogHelper.error('[Reader] 加载内容失败', error: e);
       if (isLoadActive()) {
@@ -2792,37 +2940,55 @@ class _ReadPageState extends State<ReadPage>
 
   Future<String?> _loadWebServiceChapterContent({
     required BookChapter chapter,
-    required int chapterIndex,
     bool forceRefresh = false,
   }) async {
+    final binding = _webServiceBinding;
+    final server = _webServiceServer;
+    final reader = _webServiceReader;
+    if (binding == null ||
+        !_webServiceDirectoryReady ||
+        server == null ||
+        server.isEmpty ||
+        reader == null) {
+      if (!forceRefresh && _cacheDao != null) {
+        final cached = await _cacheDao!.getCacheValue(
+          BookContentService.contentCacheKey(widget.book.bookUrl, chapter.url),
+        );
+        if (cached != null && cached.isNotEmpty) return cached;
+      }
+      return null;
+    }
+
+    final serviceCacheKey = WebServiceReaderService.contentCacheKey(
+      bookUrl: widget.book.bookUrl,
+      chapterUrl: chapter.url,
+      serverUrl: binding.serverUrl,
+      remoteBookUrl: binding.remoteBookUrl,
+      remoteChapterIndex: chapter.remoteChapterIndex,
+    );
     if (!forceRefresh && _cacheDao != null) {
-      final cached = await _cacheDao!.getCacheValue(
-        BookContentService.contentCacheKey(widget.book.bookUrl, chapter.url),
-      );
+      final cached = await _cacheDao!.getCacheValue(serviceCacheKey);
       if (cached != null && cached.isNotEmpty) {
-        LogHelper.debug('[Reader] 命中本机正文缓存: ${chapter.title}');
+        LogHelper.debug('[Reader] 命中 Web Service 命名空间正文缓存: ${chapter.title}');
         return cached;
       }
     }
-
-    final server = _webServiceServer;
-    final reader = _webServiceReader;
-    if (server == null || server.isEmpty || reader == null) return null;
 
     try {
       final content = await reader.fetchContent(
         serverUrl: server,
         book: widget.book,
-        index: chapterIndex,
+        chapter: chapter,
+        binding: binding,
       );
       if (content == null || content.trim().isEmpty) return null;
       if (_cacheDao != null) {
         await _cacheDao!.saveCache(
-          BookContentService.contentCacheKey(widget.book.bookUrl, chapter.url),
+          serviceCacheKey,
           content,
           0,
           bookUrl: widget.book.bookUrl,
-          kind: 'content',
+          kind: 'webServiceContent',
         );
       }
       LogHelper.debug('[Reader] 使用 Web Service 正文: ${chapter.title}');
@@ -2839,27 +3005,305 @@ class _ReadPageState extends State<ReadPage>
   ChapterContentLoader? _webServicePreloadLoader() {
     if (_webServiceServer == null || _webServiceReader == null) return null;
     return (_, _, chapter, _, _) {
-      final chapterIndex = _onlineChapters?.indexWhere(
-        (item) => item.url == chapter.url,
-      );
-      return _loadWebServiceChapterContent(
-        chapter: chapter,
-        chapterIndex: chapterIndex == null || chapterIndex < 0
-            ? chapter.index
-            : chapterIndex,
-      );
+      return _loadWebServiceChapterContent(chapter: chapter);
     };
+  }
+
+  RemoteChapterContentLoader? _webServiceRemotePreloadLoader() {
+    if (_webServiceBinding == null) return null;
+    return (_, chapter, _, _) =>
+        _loadWebServiceChapterContent(chapter: chapter);
+  }
+
+  void _configureWebServicePreloader(WebServiceBookBinding binding) {
+    if (!identical(_webServiceBinding, binding)) return;
+    _preloader.configure(
+      source: _activeSource,
+      book: widget.book,
+      cacheDao: _cacheDao,
+      preloadCount: _config.preloadCount,
+      remoteContentLoader: _webServiceRemotePreloadLoader(),
+      contentCacheKey: (chapter) => WebServiceReaderService.contentCacheKey(
+        bookUrl: widget.book.bookUrl,
+        chapterUrl: chapter.url,
+        serverUrl: binding.serverUrl,
+        remoteBookUrl: binding.remoteBookUrl,
+        remoteChapterIndex: chapter.remoteChapterIndex,
+      ),
+      onSourceVariablesStored: _persistSourceVariables,
+    );
+  }
+
+  void _installWebServiceProgressSync(WebServiceBookBinding binding) {
+    _webServiceProgressRegistration?.unregister();
+    _webServiceProgressSync?.dispose();
+    final service = _webServiceReader!;
+    final controller = WebServiceProgressSyncController(
+      send: (progress) =>
+          service.saveRemoteBookProgress(binding: binding, progress: progress),
+    );
+    _webServiceProgressSync = controller;
+    _webServiceProgressRegistration =
+        WindowUtils.registerWebServiceProgressSync(
+          capture: _prepareReaderExit,
+          flush: (timeout) => controller.flush(timeout: timeout),
+        );
+  }
+
+  void _captureFinalWebServiceProgress() {
+    if (!_webServiceUserNavigated ||
+        !_webServiceDirectoryReady ||
+        _webServiceBinding == null ||
+        _webServiceProgressSync == null) {
+      return;
+    }
+    if (_chapterDisplaySnapshot == null && _hasReadyReaderPage) {
+      _freezeReaderDisplay();
+    }
+    final snapshot = _chapterDisplaySnapshot;
+    if (snapshot == null) return;
+    final remoteIndex = snapshot.remoteChapterIndex;
+    final charOffset = snapshot.remoteCharOffset;
+    if (remoteIndex == null || charOffset == null) return;
+    _webServiceProgressSync!.observe(
+      WebServiceBookProgress(
+        chapterIndex: remoteIndex,
+        charPos: charOffset,
+        chapterTitle: snapshot.remoteChapterTitle ?? '',
+        durChapterTime: DateTime.now().millisecondsSinceEpoch,
+      ),
+      chapterChanged: true,
+    );
+  }
+
+  void _observeWebServiceProgress({bool chapterChanged = false}) {
+    final progress = _captureWebServiceProgress();
+    final controller = _webServiceProgressSync;
+    if (progress == null || controller == null) return;
+    _webServiceUserNavigated = true;
+    controller.observe(progress, chapterChanged: chapterChanged);
+  }
+
+  WebServiceBookProgress? _captureWebServiceProgress() {
+    if (_webServiceInitialRestoreActive ||
+        !_webServiceDirectoryReady ||
+        !_webServiceVisibleContentReady ||
+        !_hasReadyReaderPage ||
+        _webServiceBinding == null ||
+        _onlineChapters == null) {
+      return null;
+    }
+    final chapter = _onlineChapters![_currentChapterIndex];
+    if (chapter.isVolume) return null;
+    return WebServiceBookProgress(
+      chapterIndex: chapter.remoteChapterIndex,
+      charPos: _currentPageStartOffset() ?? 0,
+      chapterTitle: chapter.title,
+      durChapterTime: DateTime.now().millisecondsSinceEpoch,
+    );
+  }
+
+  void _scheduleWebServiceProgressObservation({bool chapterChanged = false}) {
+    // Capture all coordinates now, before yielding. The callback may only hand
+    // this immutable observation to the same controller after its page renders.
+    final progress = _captureWebServiceProgress();
+    final controller = _webServiceProgressSync;
+    if (progress == null || controller == null) return;
+    _webServiceUserNavigated = true;
+    final generation = _chapterLoadGeneration;
+    final chapterIndex = _currentChapterIndex;
+    final pageIndex = _currentPageIndex;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted ||
+          !_hasReadyReaderPage ||
+          generation != _chapterLoadGeneration ||
+          chapterIndex != _currentChapterIndex ||
+          pageIndex != _currentPageIndex ||
+          !identical(controller, _webServiceProgressSync)) {
+        return;
+      }
+      controller.observe(progress, chapterChanged: chapterChanged);
+    });
+  }
+
+  int? _displayChapterIndexForRemote(
+    List<BookChapter> chapters,
+    int remoteChapterIndex,
+    String chapterTitle,
+  ) {
+    final exact = chapters.indexWhere(
+      (chapter) =>
+          !chapter.isVolume && chapter.remoteChapterIndex == remoteChapterIndex,
+    );
+    if (exact >= 0) return exact;
+    if (chapterTitle.isNotEmpty) {
+      final titleMatch = chapters.indexWhere(
+        (chapter) => !chapter.isVolume && chapter.title == chapterTitle,
+      );
+      if (titleMatch >= 0) return titleMatch;
+    }
+    return null;
+  }
+
+  bool _adoptInitialWebServiceProgress({
+    required WebServiceBookBinding binding,
+    required List<BookChapter> chapters,
+    required WebServiceBookProgress? remoteProgress,
+  }) {
+    if (_webServiceRemoteProbeCompleted || !mounted) return false;
+    _webServiceRemoteProbeCompleted = true;
+    _webServiceInitialRestoreActive = true;
+
+    final candidates = <WebServiceBookProgress>[];
+    final pending = binding.pendingRemoteProgress;
+    if (pending != null &&
+        pending.isValid &&
+        (pending.durChapterTime > _restoredChapterTime ||
+            (pending.durChapterTime == _restoredChapterTime &&
+                pending.chapterIndex == _restoredChapterIndex &&
+                _restoredChapterPos == 0))) {
+      candidates.add(pending);
+    }
+    if (remoteProgress != null &&
+        remoteProgress.isValid &&
+        remoteProgress.durChapterTime > _restoredChapterTime) {
+      candidates.add(remoteProgress);
+    }
+    candidates.sort((a, b) => a.durChapterTime.compareTo(b.durChapterTime));
+    if (candidates.isEmpty) {
+      // An imported pending snapshot older than the desktop position is stale.
+      // Keep it until the local page has loaded successfully, then consume it
+      // without applying its character offset.
+      if (pending != null &&
+          _currentChapterIndex >= 0 &&
+          _currentChapterIndex < chapters.length) {
+        _pendingWebServiceRestore = _WebServiceCharacterRestore(
+          binding: binding,
+          progress: pending,
+          displayChapterIndex: _currentChapterIndex,
+          consumePending: true,
+          applyOffset: false,
+        );
+      }
+      _webServiceInitialRestoreActive = false;
+      return false;
+    }
+
+    final selected = candidates.last;
+    final displayIndex = _displayChapterIndexForRemote(
+      chapters,
+      selected.chapterIndex,
+      selected.chapterTitle,
+    );
+    if (displayIndex == null) {
+      _webServiceInitialRestoreActive = false;
+      return false;
+    }
+
+    _pendingWebServiceRestore = _WebServiceCharacterRestore(
+      binding: binding,
+      progress: selected,
+      displayChapterIndex: displayIndex,
+      consumePending: pending != null,
+      applyOffset: true,
+    );
+    _currentChapterIndex = displayIndex;
+    _restoredChapterIndex = displayIndex;
+    _restoredChapterPos = 0;
+    _restoredChapterTime = selected.durChapterTime;
+    _restoredChapterTitle = chapters[displayIndex].title;
+    _webServiceInitialRestoreActive = false;
+    return true;
+  }
+
+  Future<void> _applyPendingWebServiceRestore({
+    required int loadGeneration,
+    required int displayChapterIndex,
+    required List<TextPage> pages,
+  }) async {
+    final restore = _pendingWebServiceRestore;
+    final binding = _webServiceBinding;
+    final cacheDao = _cacheDao;
+    if (restore == null ||
+        !mounted ||
+        _exitReaderInProgress ||
+        binding == null ||
+        cacheDao == null ||
+        displayChapterIndex != restore.displayChapterIndex ||
+        displayChapterIndex != _currentChapterIndex ||
+        _chapterLoadGeneration != loadGeneration ||
+        pages.isEmpty) {
+      return;
+    }
+    final expectedBinding = restore.binding;
+    final restoreGeneration = ++_webServiceRestoreGeneration;
+    final pageIndex = restore.applyOffset
+        ? _pageIndexForOffset(restore.progress.charPos, pages)
+        : _currentPageIndex.clamp(0, pages.length - 1);
+    if (!mounted ||
+        _chapterLoadGeneration != loadGeneration ||
+        _webServiceRestoreGeneration != restoreGeneration ||
+        !identical(_webServiceBinding, expectedBinding) ||
+        !identical(_pendingWebServiceRestore, restore)) {
+      return;
+    }
+    if (_currentPageIndex != pageIndex) {
+      setState(() => _currentPageIndex = pageIndex);
+    }
+    _chapterPagePositions[displayChapterIndex] = pageIndex;
+    if (pages[pageIndex].startOffset >= 0) {
+      _chapterStartOffsets[displayChapterIndex] = pages[pageIndex].startOffset;
+    }
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted ||
+          _exitReaderInProgress ||
+          _chapterLoadGeneration != loadGeneration ||
+          _webServiceRestoreGeneration != restoreGeneration ||
+          !identical(_webServiceBinding, expectedBinding) ||
+          _currentChapterIndex != displayChapterIndex ||
+          _pages.isEmpty ||
+          _currentPageIndex != pageIndex ||
+          !identical(_pendingWebServiceRestore, restore)) {
+        return;
+      }
+      if (restore.applyOffset) {
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          const SnackBar(
+            content: Text('已同步手机端进度'),
+            duration: Duration(seconds: 2),
+          ),
+        );
+      }
+      if (!restore.consumePending) {
+        _pendingWebServiceRestore = null;
+        return;
+      }
+      final consumed =
+          await WebServiceReaderService.consumePendingRemoteProgress(
+            cacheDao,
+            bookUrl: widget.book.bookUrl,
+            expectedBinding: expectedBinding,
+          );
+      if (consumed &&
+          mounted &&
+          _webServiceRestoreGeneration == restoreGeneration &&
+          identical(_webServiceBinding, expectedBinding) &&
+          identical(_pendingWebServiceRestore, restore)) {
+        _pendingWebServiceRestore = null;
+      }
+    });
   }
 
   Future<String> _readChapterContentForPreview(int chapterIndex) async {
     if (_onlineChapters != null && chapterIndex < _onlineChapters!.length) {
       final source = _activeSource;
       final onlineChapter = _onlineChapters![chapterIndex];
-      final cached = _preloader.getCachedContent(onlineChapter);
-      if (cached != null && cached.isNotEmpty) return cached;
+      if (_webServiceBinding == null) {
+        final cached = _preloader.getCachedContent(onlineChapter);
+        if (cached != null && cached.isNotEmpty) return cached;
+      }
       final webServiceContent = await _loadWebServiceChapterContent(
         chapter: onlineChapter,
-        chapterIndex: chapterIndex,
       );
       if (webServiceContent != null && webServiceContent.isNotEmpty) {
         return webServiceContent;
@@ -3177,7 +3621,7 @@ class _ReadPageState extends State<ReadPage>
   void _triggerPreload() {
     _schedulePreviewTrim();
     final source = _activeSource;
-    if (source == null) return;
+    if (source == null && _webServiceBinding == null) return;
     if (_onlineChapters == null || _onlineChapters!.isEmpty) return;
 
     // 同一章节不重复触发预加载
@@ -3192,14 +3636,18 @@ class _ReadPageState extends State<ReadPage>
     _preloadStartTimer?.cancel();
     _preloadStartTimer = Timer(_preloadStartDelay, () {
       if (!mounted || _currentChapterIndex != targetIndex) return;
-      _preloader.configure(
-        source: source,
-        book: widget.book,
-        cacheDao: _cacheDao,
-        preloadCount: _config.preloadCount,
-        contentLoader: _webServicePreloadLoader(),
-        onSourceVariablesStored: _persistSourceVariables,
-      );
+      if (_webServiceBinding != null) {
+        _configureWebServicePreloader(_webServiceBinding!);
+      } else if (source != null) {
+        _preloader.configure(
+          source: source,
+          book: widget.book,
+          cacheDao: _cacheDao,
+          preloadCount: _config.preloadCount,
+          contentLoader: _webServicePreloadLoader(),
+          onSourceVariablesStored: _persistSourceVariables,
+        );
+      }
       unawaited(_preloader.preloadNextChapters(_onlineChapters!, targetIndex));
     });
   }
@@ -3384,8 +3832,19 @@ class _ReadPageState extends State<ReadPage>
   int _progressSaveEpoch = 0;
 
   /// 保存当前页码到会话记录和数据库（串行化，避免并发写入竞态）
-  Future<void> _saveCurrentPosition() async {
+  Future<void> _saveCurrentPosition({
+    bool observeWebService = false,
+    bool chapterChanged = false,
+  }) async {
     if (_isEncodingTocScanning || !_hasReadyReaderPage) return;
+    if (_webServiceBinding != null &&
+        _webServiceDirectoryReady &&
+        !_webServiceVisibleContentReady) {
+      return;
+    }
+    if (observeWebService) {
+      _observeWebServiceProgress(chapterChanged: chapterChanged);
+    }
     final saveEpoch = _progressSaveEpoch;
     final chapterIndex = _currentChapterIndex;
     final pageIndex = _currentPageIndex;
@@ -3483,7 +3942,7 @@ class _ReadPageState extends State<ReadPage>
       });
       _countPageWords();
       // 先 setState 确保 _currentPageIndex 已递增，再持久化
-      _saveCurrentPosition();
+      _saveCurrentPosition(observeWebService: true);
     } else {
       await _nextChapter(
         useBoundaryPreview: _config.flipStyle == PageFlipStyle.scroll,
@@ -3505,7 +3964,7 @@ class _ReadPageState extends State<ReadPage>
       });
       _countPageWords();
       // 先 setState 确保 _currentPageIndex 已递减，再持久化
-      _saveCurrentPosition();
+      _saveCurrentPosition(observeWebService: true);
     } else {
       await _previousChapter(
         goToLastPage: true,
@@ -3526,7 +3985,7 @@ class _ReadPageState extends State<ReadPage>
       _updateBookmarkState();
     });
     _countPageWords();
-    _saveCurrentPosition();
+    _saveCurrentPosition(observeWebService: true);
   }
 
   /// 查找下一个非卷章节索引（跳过卷标题）
@@ -3615,6 +4074,7 @@ class _ReadPageState extends State<ReadPage>
     );
     final targetIndex = _nextChapterTargetIndex(consumeBackgroundScan: true);
     if (targetIndex == null) return;
+    _webServiceUserNavigated = true;
 
     _invalidateEpubPreview();
     final navigationGeneration = ++_chapterNavigationGeneration;
@@ -3645,12 +4105,14 @@ class _ReadPageState extends State<ReadPage>
           _currentChapterIndex = targetIndex;
           _currentContent = preview!.content;
           _pages = preview.pages;
+          _webServiceVisibleContentReady = true;
           _currentPageIndex = 0;
           _isLoading = false;
           _updateBookmarkState();
         });
         _triggerPreload();
         _countPageWords();
+        _observeWebServiceProgress(chapterChanged: true);
         return;
       }
 
@@ -3659,7 +4121,7 @@ class _ReadPageState extends State<ReadPage>
         _currentChapterIndex = targetIndex;
         _isLoading = true;
       });
-      await _loadChapterContent();
+      await _loadChapterContent(syncAfterLoad: true);
     } finally {
       if (navigationGeneration == _chapterNavigationGeneration) {
         _isChapterTransitioning = false;
@@ -3674,6 +4136,7 @@ class _ReadPageState extends State<ReadPage>
     if (_isChapterTransitioning || _readerLoadBlocksInput) return;
     final prevIdx = _findPreviousChapterIndex(_currentChapterIndex);
     if (prevIdx == null) return;
+    _webServiceUserNavigated = true;
 
     _invalidateEpubPreview();
     final navigationGeneration = ++_chapterNavigationGeneration;
@@ -3704,12 +4167,14 @@ class _ReadPageState extends State<ReadPage>
           _currentChapterIndex = prevIdx;
           _currentContent = preview!.content;
           _pages = preview.pages;
+          _webServiceVisibleContentReady = true;
           _currentPageIndex = goToLastPage ? _pages.length - 1 : 0;
           _isLoading = false;
           _updateBookmarkState();
         });
         _triggerPreload();
         _countPageWords();
+        _observeWebServiceProgress(chapterChanged: true);
         return;
       }
 
@@ -3718,7 +4183,10 @@ class _ReadPageState extends State<ReadPage>
         _currentChapterIndex = prevIdx;
         _isLoading = true;
       });
-      await _loadChapterContent(goToLastPage: goToLastPage);
+      await _loadChapterContent(
+        goToLastPage: goToLastPage,
+        syncAfterLoad: true,
+      );
     } finally {
       if (navigationGeneration == _chapterNavigationGeneration) {
         _isChapterTransitioning = false;
@@ -3767,7 +4235,7 @@ class _ReadPageState extends State<ReadPage>
           _hideMenu();
           return KeyEventResult.handled;
         } else {
-          _exitReader();
+          unawaited(_exitReader());
           return KeyEventResult.handled;
         }
 
@@ -3808,115 +4276,124 @@ class _ReadPageState extends State<ReadPage>
         focusNode: _focusNode,
         onKeyEvent: _handleKeyEvent,
         autofocus: true,
-        child: Scaffold(
-          backgroundColor: revealOverlayScene || displayConfig.useAppBackground
-              ? Colors.transparent
-              : displayConfig.effectiveBackgroundColor,
-          body: LayoutBuilder(
-            builder: (context, constraints) {
-              final overlayKey = _settingsOverlayKey;
-              if (overlayKey != null) {
-                WidgetsBinding.instance.addPostFrameCallback(
-                  (_) => _syncSettingsClip(overlayKey),
+        child: PopScope(
+          canPop: _allowReaderPop,
+          onPopInvokedWithResult: (didPop, _) {
+            if (!didPop) unawaited(_exitReader());
+          },
+          child: Scaffold(
+            backgroundColor:
+                revealOverlayScene || displayConfig.useAppBackground
+                ? Colors.transparent
+                : displayConfig.effectiveBackgroundColor,
+            body: LayoutBuilder(
+              builder: (context, constraints) {
+                final overlayKey = _settingsOverlayKey;
+                if (overlayKey != null) {
+                  WidgetsBinding.instance.addPostFrameCallback(
+                    (_) => _syncSettingsClip(overlayKey),
+                  );
+                }
+                // 确保布局完成后再渲染内容
+                if (constraints.maxWidth <= 0 || constraints.maxHeight <= 0) {
+                  return const SizedBox.shrink();
+                }
+                _scheduleReflow(
+                  Size(constraints.maxWidth, constraints.maxHeight),
                 );
-              }
-              // 确保布局完成后再渲染内容
-              if (constraints.maxWidth <= 0 || constraints.maxHeight <= 0) {
-                return const SizedBox.shrink();
-              }
-              _scheduleReflow(
-                Size(constraints.maxWidth, constraints.maxHeight),
-              );
-              return AbsorbPointer(
-                key: const ValueKey('reader-chapter-loading-input-blocker'),
-                absorbing: _readerLoadBlocksInput,
-                child: GestureDetector(
-                  onTap: _toggleMenu,
-                  behavior: HitTestBehavior.translucent,
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      // Reveal the shared scene beneath Moon overlays. Only paint
-                      // is excluded: the full-sized ReadView stays mounted.
-                      ClipPath(
-                        key: _readerForegroundKey,
-                        clipper: _ReaderForegroundClipper(
-                          left: revealNavigationScene
-                              ? _navigationDrawerWidth(
-                                  MediaQuery.sizeOf(context).width,
-                                )
-                              : 0,
-                          settings: _settingsOverlayRect,
-                        ),
-                        child: Stack(
-                          fit: StackFit.expand,
-                          children: [
-                            ClipPath(
-                              key: const ValueKey('reader-toolbar-paper-clip'),
-                              clipper: _ReaderForegroundClipper(
-                                left: 0,
-                                top: chromeLayout?.topHeight ?? 0,
-                                bottom:
-                                    chromeLayout?.bottomHeightFor(
-                                      playing:
-                                          _ttsProvider.isPlaying ||
-                                          _ttsProvider.isPaused,
-                                    ) ??
-                                    0,
-                                side:
-                                    chromeLayout != null &&
-                                        !_showNavigationPanel
-                                    ? Rect.fromLTWH(
-                                        0,
-                                        MediaQuery.sizeOf(context).height *
-                                                ReaderChromeLayout
-                                                    .sideCenterFraction -
-                                            chromeLayout.sideHeight / 2,
-                                        chromeLayout.sideWidth,
-                                        chromeLayout.sideHeight,
-                                      )
-                                    : null,
-                              ),
-                              child: ColoredBox(
-                                color: displayConfig.effectiveBackgroundColor,
-                                // 透明 Scaffold 只用于露出控件下的共享场景。
-                                // 正文保留 bb5729e 的 Scaffold 底色合成，尤其是半透明纸色。
-                                child: ColoredBox(
-                                  color:
-                                      revealOverlayScene &&
-                                          !displayConfig.useAppBackground
-                                      ? displayConfig.effectiveBackgroundColor
-                                      : Colors.transparent,
-                                  child: _buildReadView(displayConfig),
-                                ),
-                              ),
-                            ),
-                            if (_showMenu) _buildTopBar(),
-                            if (_showMenu && !_showNavigationPanel)
-                              _buildLeftNavButton(),
-                            if (_isProcessingRules) _buildProcessingOverlay(),
-                            _buildBottomArea(),
-                            if (_pages.isNotEmpty && !_isLoading)
-                              _buildProgressText(),
-                          ],
-                        ),
-                      ),
-                      // 导航面板覆盖层（从左侧滑出）
-                      if (_showNavigationPanel) _buildNavigationOverlay(),
-                      // 搜索模式浮层
-                      if (_currentSearchKeyword.isNotEmpty)
+                return AbsorbPointer(
+                  key: const ValueKey('reader-chapter-loading-input-blocker'),
+                  absorbing: _readerLoadBlocksInput,
+                  child: GestureDetector(
+                    onTap: _toggleMenu,
+                    behavior: HitTestBehavior.translucent,
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        // Reveal the shared scene beneath Moon overlays. Only paint
+                        // is excluded: the full-sized ReadView stays mounted.
                         ClipPath(
+                          key: _readerForegroundKey,
                           clipper: _ReaderForegroundClipper(
-                            left: 0,
+                            left: revealNavigationScene
+                                ? _navigationDrawerWidth(
+                                    MediaQuery.sizeOf(context).width,
+                                  )
+                                : 0,
                             settings: _settingsOverlayRect,
                           ),
-                          child: Stack(children: [_buildSearchModeBar()]),
+                          child: Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              ClipPath(
+                                key: const ValueKey(
+                                  'reader-toolbar-paper-clip',
+                                ),
+                                clipper: _ReaderForegroundClipper(
+                                  left: 0,
+                                  top: chromeLayout?.topHeight ?? 0,
+                                  bottom:
+                                      chromeLayout?.bottomHeightFor(
+                                        playing:
+                                            _ttsProvider.isPlaying ||
+                                            _ttsProvider.isPaused,
+                                      ) ??
+                                      0,
+                                  side:
+                                      chromeLayout != null &&
+                                          !_showNavigationPanel
+                                      ? Rect.fromLTWH(
+                                          0,
+                                          MediaQuery.sizeOf(context).height *
+                                                  ReaderChromeLayout
+                                                      .sideCenterFraction -
+                                              chromeLayout.sideHeight / 2,
+                                          chromeLayout.sideWidth,
+                                          chromeLayout.sideHeight,
+                                        )
+                                      : null,
+                                ),
+                                child: ColoredBox(
+                                  color: displayConfig.effectiveBackgroundColor,
+                                  // 透明 Scaffold 只用于露出控件下的共享场景。
+                                  // 正文保留 bb5729e 的 Scaffold 底色合成，尤其是半透明纸色。
+                                  child: ColoredBox(
+                                    color:
+                                        revealOverlayScene &&
+                                            !displayConfig.useAppBackground
+                                        ? displayConfig.effectiveBackgroundColor
+                                        : Colors.transparent,
+                                    child: _buildReadView(displayConfig),
+                                  ),
+                                ),
+                              ),
+                              if (_showMenu) _buildTopBar(),
+                              if (_showMenu && !_showNavigationPanel)
+                                _buildLeftNavButton(),
+                              if (_isProcessingRules) _buildProcessingOverlay(),
+                              _buildBottomArea(),
+                              if (_pages.isNotEmpty && !_isLoading)
+                                _buildProgressText(),
+                            ],
+                          ),
                         ),
-                    ],
+                        // 导航面板覆盖层（从左侧滑出）
+                        if (_showNavigationPanel) _buildNavigationOverlay(),
+                        // 搜索模式浮层
+                        if (_currentSearchKeyword.isNotEmpty)
+                          ClipPath(
+                            clipper: _ReaderForegroundClipper(
+                              left: 0,
+                              settings: _settingsOverlayRect,
+                            ),
+                            child: Stack(children: [_buildSearchModeBar()]),
+                          ),
+                      ],
+                    ),
                   ),
-                ),
-              );
-            },
+                );
+              },
+            ),
           ),
         ),
       ),
@@ -3961,7 +4438,7 @@ class _ReadPageState extends State<ReadPage>
   }
 
   bool get _readerLoadBlocksInput =>
-      _isLoading || _chapterDisplaySnapshot != null;
+      _exitReaderInProgress || _isLoading || _chapterDisplaySnapshot != null;
 
   bool get _hasReadyReaderPage =>
       !_readerLoadBlocksInput &&
@@ -3976,10 +4453,26 @@ class _ReadPageState extends State<ReadPage>
     final displayConfig = MoonThemeTokens.maybeOf(context) != null
         ? _moonDisplayConfig()
         : _config;
+    final onlineChapter =
+        _webServiceBinding != null &&
+            _webServiceDirectoryReady &&
+            _webServiceVisibleContentReady &&
+            _onlineChapters != null &&
+            _currentChapterIndex < _onlineChapters!.length
+        ? _onlineChapters![_currentChapterIndex]
+        : null;
+    final visiblePage = _pages[_currentPageIndex];
     _chapterDisplaySnapshot = _ReaderDisplaySnapshot(
       pages: List.unmodifiable(_pages),
       chapterIndex: _currentChapterIndex,
       pageIndex: _currentPageIndex,
+      remoteChapterIndex: onlineChapter == null || onlineChapter.isVolume
+          ? null
+          : onlineChapter.remoteChapterIndex,
+      remoteCharOffset: onlineChapter == null || onlineChapter.isVolume
+          ? null
+          : visiblePage.startOffset,
+      remoteChapterTitle: onlineChapter?.title,
       displayConfig: displayConfig,
       view: _createReadView(
         displayConfig,
@@ -4410,7 +4903,7 @@ class _ReadPageState extends State<ReadPage>
               ? _chapterTitle(_currentChapterIndex)
               : '',
           bookmarked: _bookmarkCtl.isCurrentPageBookmarked,
-          onBack: _exitReader,
+          onBack: () => unawaited(_exitReader()),
           onDirectory: _openNavigationPanel,
           onBookmark: _addBookmark,
           onMore: _showMoreMenu,
@@ -4446,7 +4939,7 @@ class _ReadPageState extends State<ReadPage>
             IconButton(
               icon: Icon(Icons.arrow_back, color: colors.onSurface),
               tooltip: '返回书架',
-              onPressed: _exitReader,
+              onPressed: () => unawaited(_exitReader()),
             ),
             const SizedBox(width: 8),
             Expanded(
@@ -4838,6 +5331,8 @@ class _ReadPageState extends State<ReadPage>
                 _showNavigationPanel = false;
               }),
               onChapterTap: (index) {
+                if (_exitReaderInProgress) return;
+                _webServiceUserNavigated = true;
                 _saveCurrentPosition();
                 final navigationGeneration = ++_chapterNavigationGeneration;
                 // 如果是卷标题，自动跳到该卷下的第一章
@@ -4878,7 +5373,7 @@ class _ReadPageState extends State<ReadPage>
                     _isLoading = true;
                     _isChapterTransitioning = false;
                   });
-                  _loadChapterContent();
+                  _loadChapterContent(syncAfterLoad: true);
                 });
               },
               onBookmarkTap: _jumpToBookmark,
@@ -5194,13 +5689,14 @@ class _ReadPageState extends State<ReadPage>
     });
 
     _saveCurrentPosition();
+    _webServiceUserNavigated = true;
     setState(() {
       _freezeReaderDisplay();
       _currentChapterIndex = chapterIndex;
       _isLoading = true;
       _bookmarkCtl.requestJump(chapterIndex: chapterIndex, bookmark: bookmark);
     });
-    _loadChapterContent();
+    _loadChapterContent(syncAfterLoad: true);
   }
 
   /// 显示导航面板（同时隐藏菜单）
@@ -5427,7 +5923,7 @@ class _ReadPageState extends State<ReadPage>
       _updateBookmarkState();
     });
     _countPageWords();
-    unawaited(_saveCurrentPosition());
+    unawaited(_saveCurrentPosition(observeWebService: true));
   }
 
   /// 切换听书悬浮窗
@@ -6433,7 +6929,15 @@ class _ReadPageState extends State<ReadPage>
           }
 
           String content;
-          if (isOnline) {
+          if (isOnline && _webServiceBinding != null) {
+            // Bound books may have no native source. Search the same scoped
+            // body and fallback path as visible reading and boundary previews.
+            content = await _readChapterContentForPreview(i);
+            if (isCancelled()) {
+              onDone();
+              return;
+            }
+          } else if (isOnline) {
             // 在线书源：优先使用预加载内存缓存，否则走持久化缓存
             final onlineChapter = _onlineChapters![i];
             final cached = _preloader.getCachedContent(onlineChapter);
@@ -6550,6 +7054,9 @@ class _ReadPageState extends State<ReadPage>
   }
 
   void _jumpToSearchHit(SearchHit hit) {
+    if (_exitReaderInProgress) return;
+    _webServiceUserNavigated = true;
+    final chapterChanged = hit.chapterIndex != _currentChapterIndex;
     final keyword = _currentSearchKeyword;
     final request = ++_searchJumpRequest;
     final session = _searchSession;
@@ -6579,6 +7086,12 @@ class _ReadPageState extends State<ReadPage>
       }
       final displayOffset = _displayOffsetForContentOffset(hit.startOffset);
       _navigateToOffset(displayOffset, restorationOffset: hit.startOffset);
+      unawaited(
+        _saveCurrentPosition(
+          observeWebService: true,
+          chapterChanged: chapterChanged,
+        ),
+      );
       setState(() {
         _searchHighlightVersion++;
       });
@@ -6945,16 +7458,19 @@ class _ReadPageState extends State<ReadPage>
 
         // 预加载数量变化时重新配置预加载器
         final source = _activeSource;
-        if (originalConfig.preloadCount != newConfig.preloadCount &&
-            source != null) {
-          _preloader.configure(
-            source: source,
-            book: widget.book,
-            cacheDao: _cacheDao,
-            preloadCount: newConfig.preloadCount,
-            contentLoader: _webServicePreloadLoader(),
-            onSourceVariablesStored: _persistSourceVariables,
-          );
+        if (originalConfig.preloadCount != newConfig.preloadCount) {
+          if (_webServiceBinding case final binding?) {
+            _configureWebServicePreloader(binding);
+          } else if (source != null) {
+            _preloader.configure(
+              source: source,
+              book: widget.book,
+              cacheDao: _cacheDao,
+              preloadCount: newConfig.preloadCount,
+              contentLoader: _webServicePreloadLoader(),
+              onSourceVariablesStored: _persistSourceVariables,
+            );
+          }
         }
       },
     );

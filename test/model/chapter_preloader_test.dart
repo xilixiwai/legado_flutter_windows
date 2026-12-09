@@ -240,6 +240,172 @@ void main() {
       expect(preloader.getCachedContent(_chapters(3)[1]), 'web service 1');
     });
 
+    test(
+      'remote preload needs no native source and keeps raw indices',
+      () async {
+        final remoteLoads = <int>[];
+        final preloader = ChapterPreloader();
+        final chapters = _chapters(3);
+        chapters[1] = chapters[1].copyWith(index: 17);
+        chapters[2] = chapters[2].copyWith(index: 23, isVolume: true);
+        preloader.configure(
+          book: _book,
+          preloadCount: 2,
+          remoteContentLoader: (book, chapter, cacheDao, nextUrl) async {
+            remoteLoads.add(chapter.index);
+            return 'phone ${chapter.index}';
+          },
+        );
+
+        await preloader.preloadNextChapters(chapters, 0);
+
+        expect(remoteLoads, [17]);
+        expect(preloader.getCachedContent(chapters[1]), 'phone 17');
+        expect(preloader.isCached(chapters[2]), isFalse);
+        preloader.clearCache();
+      },
+    );
+
+    test('remote miss falls back once to the ordinary source', () async {
+      final loads = <String>[];
+      final preloader = ChapterPreloader((
+        source,
+        book,
+        chapter,
+        dao,
+        next,
+      ) async {
+        loads.add('source:${chapter.index}');
+        return 'source body';
+      });
+      preloader.configure(
+        source: _source,
+        book: _book,
+        remoteContentLoader: (book, chapter, dao, next) async {
+          loads.add('phone:${chapter.index}');
+          return null;
+        },
+      );
+
+      expect(await preloader.getContent(_chapters(1).first), 'source body');
+      expect(loads, ['phone:0', 'source:0']);
+      preloader.clearCache();
+    });
+
+    test('remote hit bypasses the ordinary source loader', () async {
+      var sourceLoads = 0;
+      final preloader = ChapterPreloader((
+        source,
+        book,
+        chapter,
+        dao,
+        next,
+      ) async {
+        sourceLoads++;
+        return 'source body';
+      });
+      preloader.configure(
+        source: _source,
+        book: _book,
+        remoteContentLoader: (book, chapter, dao, next) async => 'phone body',
+      );
+
+      expect(await preloader.getContent(_chapters(1).first), 'phone body');
+      expect(sourceLoads, 0);
+      preloader.clearCache();
+    });
+
+    for (final withSource in [false, true]) {
+      test(
+        'remote batch cache uses scoped presence and raw indices source=$withSource',
+        () async {
+          final database = AppDatabase.forTesting(NativeDatabase.memory());
+          addTearDown(database.close);
+          final cache = CacheDao(database);
+          final chapters = _chapters(3);
+          chapters[0] = chapters[0].copyWith(index: 17);
+          chapters[1] = chapters[1].copyWith(index: 23);
+          chapters[2] = chapters[2].copyWith(isVolume: true);
+          final loads = <int>[];
+          var sourceLoads = 0;
+          final preloader = ChapterPreloader((
+            source,
+            book,
+            chapter,
+            dao,
+            next,
+          ) async {
+            sourceLoads++;
+            return 'ordinary source';
+          });
+          addTearDown(preloader.clearCache);
+          await cache.saveCache(
+            BookContentService.contentCacheKey(_book.bookUrl, chapters[0].url),
+            'ordinary body must not skip the phone',
+            0,
+          );
+          await cache.saveCache('phone:23', 'scoped cached body', 0);
+          preloader.configure(
+            source: withSource ? _source : null,
+            book: _book,
+            contentCacheKey: (chapter) => 'phone:${chapter.index}',
+            remoteContentLoader: (book, chapter, dao, next) async {
+              loads.add(chapter.index);
+              return 'phone body ${chapter.index}';
+            },
+          );
+          final result = await preloader.batchCache(
+            chapters: chapters,
+            start: 0,
+            end: 2,
+            cacheDao: cache,
+          );
+          expect(result.total, 3);
+          expect(result.processed, 3);
+          expect(result.downloaded, 1);
+          expect(result.skipped, 2);
+          expect(result.failed, 0);
+          expect(loads, [17]);
+          expect(sourceLoads, 0);
+          expect(preloader.getCachedContent(chapters[0]), 'phone body 17');
+        },
+      );
+    }
+
+    test('remote batch miss falls back once when a source exists', () async {
+      final database = AppDatabase.forTesting(NativeDatabase.memory());
+      addTearDown(database.close);
+      final loads = <String>[];
+      final preloader = ChapterPreloader((
+        source,
+        book,
+        chapter,
+        dao,
+        next,
+      ) async {
+        loads.add('source');
+        return 'ordinary fallback';
+      });
+      addTearDown(preloader.clearCache);
+      preloader.configure(
+        source: _source,
+        book: _book,
+        remoteContentLoader: (book, chapter, dao, next) async {
+          loads.add('phone');
+          return null;
+        },
+      );
+      final result = await preloader.batchCache(
+        chapters: _chapters(1),
+        start: 0,
+        end: 0,
+        cacheDao: CacheDao(database),
+      );
+      expect(loads, ['phone', 'source']);
+      expect(result.downloaded, 1);
+      expect(result.failed, 0);
+    });
+
     test('batch cache prefers configured Web Service loader', () async {
       final database = AppDatabase.forTesting(NativeDatabase.memory());
       addTearDown(database.close);

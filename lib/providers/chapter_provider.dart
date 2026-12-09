@@ -10,6 +10,8 @@ import '../data/database/app_database.dart' hide Book, BookSource;
 import '../model/chapter_service.dart';
 import '../model/book_chapter_list.dart';
 import '../model/memory_store.dart';
+import '../model/web_service_book_binding.dart';
+import '../model/web_service_reader_service.dart';
 import '../utils/logger.dart';
 import '../utils/source_url_utils.dart';
 import '../utils/source_variable_utils.dart';
@@ -76,6 +78,7 @@ class ChapterProvider extends ChangeNotifier {
 
   // ---- 多书状态缓存 ----
   final Map<String, ChapterStateModel> _cache = {};
+  final Map<String, int> _loadGenerations = {};
 
   // ---- 排序状态 ----
   bool _isDescending = false;
@@ -156,22 +159,39 @@ class ChapterProvider extends ChangeNotifier {
   Future<void> loadChapters({
     required Book book,
     BookSource? source,
+    WebServiceBookBinding? binding,
     bool forceRefresh = false,
   }) async {
     LogHelper.info(
       '[ChapterProvider] loadChapters 入口: bookUrl=${book.bookUrl}, source=${source?.bookSourceUrl ?? "null"}, forceRefresh=$forceRefresh',
     );
 
+    final bookUrl = book.bookUrl;
+    _currentBookUrl = bookUrl;
+    final generation = _nextLoadGeneration(bookUrl);
+    final cacheDao = CacheDao(_database);
+    final selectedBinding =
+        binding ?? await WebServiceReaderService.getBinding(cacheDao, bookUrl);
+    if (!_isCurrentLoad(bookUrl, generation)) return;
+    if (selectedBinding != null) {
+      await _loadBoundChapters(
+        book: book,
+        binding: selectedBinding,
+        generation: generation,
+        forceRefresh: forceRefresh,
+      );
+      return;
+    }
+
     // 如果未传入 source，从数据库查找
     source ??= await _findSource(book.origin) as BookSource?;
+    if (!_isCurrentLoad(bookUrl, generation)) return;
     if (source == null) {
       LogHelper.error('[ChapterProvider] 找不到书源: ${book.origin}');
       _cache[book.bookUrl] = ChapterStateModel.failed('找不到书源', 0);
       notifyListeners();
       return;
     }
-    final bookUrl = book.bookUrl;
-    _currentBookUrl = bookUrl;
 
     // ---- 内存命中：直接 success ----
     if (!forceRefresh) {
@@ -205,6 +225,7 @@ class ChapterProvider extends ChangeNotifier {
       LogHelper.info(
         '[ChapterProvider] ChapterService.fetch 返回: ${chapters.length}章',
       );
+      if (!_isCurrentLoad(bookUrl, generation)) return;
 
       _cache[bookUrl] = ChapterStateModel.success(chapters);
       _isDescending = false;
@@ -222,6 +243,7 @@ class ChapterProvider extends ChangeNotifier {
         '[ChapterProvider] 加载成功: ${chapters.length}章, forceRefresh=$forceRefresh',
       );
     } catch (e) {
+      if (!_isCurrentLoad(bookUrl, generation)) return;
       _cache[bookUrl] = ChapterStateModel.failed(e.toString(), 0);
       LogHelper.error('[ChapterProvider] 加载失败: $e');
     }
@@ -234,14 +256,29 @@ class ChapterProvider extends ChangeNotifier {
   // ============================================================
 
   Future<void> retryChapters({required Book book, BookSource? source}) async {
+    final bookUrl = book.bookUrl;
+    _currentBookUrl = bookUrl;
+    final generation = _nextLoadGeneration(bookUrl);
+    final cacheDao = CacheDao(_database);
+    final binding = await WebServiceReaderService.getBinding(cacheDao, bookUrl);
+    if (!_isCurrentLoad(bookUrl, generation)) return;
+    if (binding != null) {
+      await _loadBoundChapters(
+        book: book,
+        binding: binding,
+        generation: generation,
+        forceRefresh: true,
+        incrementRetryCount: true,
+      );
+      return;
+    }
+
     source ??= await _findSource(book.origin) as BookSource?;
+    if (!_isCurrentLoad(bookUrl, generation)) return;
     if (source == null) {
       LogHelper.error('[ChapterProvider] 重试失败: 找不到书源');
       return;
     }
-
-    final bookUrl = book.bookUrl;
-    _currentBookUrl = bookUrl;
 
     final old = getState(bookUrl);
     final retryCount = old.retryCount + 1;
@@ -258,12 +295,14 @@ class ChapterProvider extends ChangeNotifier {
         onSourceVariablesStored: (variables) =>
             _persistSourceVariables(source!, variables),
       );
+      if (!_isCurrentLoad(bookUrl, generation)) return;
 
       _cache[bookUrl] = ChapterStateModel.success(chapters);
       _isDescending = false;
       await _syncChapterTotal(book, chapters);
       LogHelper.debug('[ChapterProvider] 重试成功: ${chapters.length}章');
     } catch (e) {
+      if (!_isCurrentLoad(bookUrl, generation)) return;
       _cache[bookUrl] = ChapterStateModel.failed(e.toString(), retryCount);
       LogHelper.error('[ChapterProvider] 重试失败($retryCount): $e');
     }
@@ -277,6 +316,98 @@ class ChapterProvider extends ChangeNotifier {
 
   Future<void> refreshChapters({required Book book, BookSource? source}) async {
     await loadChapters(book: book, source: source, forceRefresh: true);
+  }
+
+  int _nextLoadGeneration(String bookUrl) {
+    final generation = (_loadGenerations[bookUrl] ?? 0) + 1;
+    _loadGenerations[bookUrl] = generation;
+    return generation;
+  }
+
+  bool _isCurrentLoad(String bookUrl, int generation) =>
+      !_disposed && _loadGenerations[bookUrl] == generation;
+
+  Future<void> _loadBoundChapters({
+    required Book book,
+    required WebServiceBookBinding binding,
+    required int generation,
+    required bool forceRefresh,
+    bool incrementRetryCount = false,
+  }) async {
+    final bookUrl = book.bookUrl;
+    final cacheDao = CacheDao(_database);
+    final service = WebServiceReaderService();
+    final oldState = getState(bookUrl);
+    final retryCount = oldState.retryCount + (incrementRetryCount ? 1 : 0);
+
+    // Bound books always consult their server-scoped snapshot before any
+    // ordinary source cache or MemoryStore entry can supply a different TOC.
+    if (!forceRefresh) {
+      final cached = await WebServiceReaderService.getCachedChapters(
+        cacheDao,
+        bookUrl: bookUrl,
+        binding: binding,
+      );
+      if (!_isCurrentLoad(bookUrl, generation)) return;
+      if (cached.isNotEmpty) {
+        if (!await _isActiveBindingLoad(bookUrl, binding, generation)) return;
+        _cache[bookUrl] = ChapterStateModel.success(cached);
+        MemoryStore.set(_database, bookUrl, cached);
+        _isDescending = false;
+        _cacheStatus.clear();
+        notifyListeners();
+        return;
+      }
+    }
+
+    _cache[bookUrl] = ChapterStateModel.loading();
+    notifyListeners();
+
+    try {
+      final chapters = await service.fetchChapters(
+        serverUrl: binding.serverUrl,
+        book: book,
+        binding: binding,
+      );
+      if (!await _isActiveBindingLoad(bookUrl, binding, generation)) return;
+
+      await WebServiceReaderService.saveCachedChapters(
+        cacheDao,
+        bookUrl: bookUrl,
+        chapters: chapters,
+        binding: binding,
+      );
+      if (!await _isActiveBindingLoad(bookUrl, binding, generation)) return;
+
+      _cache[bookUrl] = ChapterStateModel.success(chapters);
+      MemoryStore.set(_database, bookUrl, chapters);
+      _isDescending = false;
+      _cacheStatus.clear();
+      LogHelper.info(
+        '[ChapterProvider] Web Service 目录加载成功: ${chapters.length}章',
+      );
+    } catch (error) {
+      if (!await _isActiveBindingLoad(bookUrl, binding, generation)) return;
+      _cache[bookUrl] = ChapterStateModel.failed(error.toString(), retryCount);
+      LogHelper.error('[ChapterProvider] Web Service 目录加载失败', error: error);
+    }
+
+    if (_isCurrentLoad(bookUrl, generation)) notifyListeners();
+  }
+
+  Future<bool> _isActiveBindingLoad(
+    String bookUrl,
+    WebServiceBookBinding expected,
+    int generation,
+  ) async {
+    if (!_isCurrentLoad(bookUrl, generation)) return false;
+    final current = await WebServiceReaderService.getBinding(
+      CacheDao(_database),
+      bookUrl,
+    );
+    return _isCurrentLoad(bookUrl, generation) &&
+        current?.serverUrl == expected.serverUrl &&
+        current?.remoteBookUrl == expected.remoteBookUrl;
   }
 
   Future<void> _syncChapterTotal(Book book, List<BookChapter> chapters) =>
@@ -441,6 +572,7 @@ class ChapterProvider extends ChangeNotifier {
   }
 
   void clearBook(String bookUrl) {
+    _nextLoadGeneration(bookUrl);
     _cache.remove(bookUrl);
     MemoryStore.clear(_database, bookUrl);
     if (_currentBookUrl == bookUrl) {
@@ -449,6 +581,9 @@ class ChapterProvider extends ChangeNotifier {
   }
 
   void clearAll() {
+    for (final bookUrl in _loadGenerations.keys.toList()) {
+      _nextLoadGeneration(bookUrl);
+    }
     _cache.clear();
     _cacheStatus.clear();
     MemoryStore.clearAll(_database);

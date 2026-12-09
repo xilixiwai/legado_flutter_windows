@@ -1,5 +1,7 @@
-import 'dart:io';
+import 'dart:convert';
+import 'dart:typed_data';
 
+import 'package:dio/dio.dart';
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:legado_windows/data/dao/book_dao.dart';
@@ -11,6 +13,17 @@ import 'package:legado_windows/model/web_service_import_service.dart';
 
 void main() {
   group('WebServiceImportService', () {
+    test('invalid type cannot be coerced into supported legacy text', () {
+      for (final type in ['garbage', 8.5, -8, false]) {
+        expect(
+          () => WebServiceImportService.parseBookItem({
+            'bookUrl': '/storage/book.txt',
+            'type': type,
+          }),
+          throwsFormatException,
+        );
+      }
+    });
     test('decodes Legado data wrapper', () {
       final items = WebServiceImportService.decodeItems({
         'data': [
@@ -92,28 +105,65 @@ void main() {
     });
 
     test(
-      'reads an enabled Web Service endpoint',
+      'reads source and shelf snapshots through an offline adapter',
       () async {
-        final serverUrl = Platform.environment['LEGADO_WEB_SERVICE_URL'];
-        final database = AppDatabase();
-        try {
-          final snapshot = await WebServiceImportService(
-            database,
-          ).fetchSnapshot(serverUrl!);
+        final database = AppDatabase.forTesting(NativeDatabase.memory());
+        addTearDown(database.close);
+        final requests = <String>[];
+        final dio = Dio()..httpClientAdapter = _SnapshotAdapter(requests);
+        addTearDown(dio.close);
+        final snapshot = await WebServiceImportService(
+          database,
+          dio: dio,
+        ).fetchSnapshot('https://phone.example///');
 
-          expect(snapshot.sources, isNotEmpty);
-          expect(snapshot.books, isNotEmpty);
-          expect(snapshot.skippedSourceCount, 0);
-          expect(snapshot.skippedBookCount, 0);
-        } finally {
-          await database.close();
-        }
+        expect(requests, containsAll(['/getBookSources', '/getBookshelf']));
+        expect(snapshot.serverUrl, 'https://phone.example');
+        expect(snapshot.sources.single.bookSourceUrl, 'https://example.com');
+        expect(snapshot.books.single.bookUrl, '/storage/emulated/0/book.epub');
+        expect(snapshot.localBookCount, 1);
+        expect(snapshot.skippedSourceCount, 0);
+        expect(snapshot.skippedBookCount, 0);
       },
-      skip: Platform.environment['LEGADO_WEB_SERVICE_URL'] == null
-          ? 'Set LEGADO_WEB_SERVICE_URL to enable Web Service regression.'
-          : false,
-      timeout: const Timeout(Duration(seconds: 45)),
     );
+
+    test(
+      'malformed identity/progress records do not hide a valid shelf peer',
+      () async {
+        final database = AppDatabase.forTesting(NativeDatabase.memory());
+        addTearDown(database.close);
+        final dio = Dio()
+          ..httpClientAdapter = _SnapshotAdapter(
+            [],
+            includeMalformedRecords: true,
+          );
+        addTearDown(dio.close);
+        final snapshot = await WebServiceImportService(
+          database,
+          dio: dio,
+        ).fetchSnapshot('https://phone.example');
+        expect(snapshot.books.single.name, '本地 EPUB');
+        expect(snapshot.skippedBookCount, 2);
+      },
+    );
+
+    test('invalid progress strings are rejected before integer coercion', () {
+      for (final key in [
+        'durChapterIndex',
+        'durChapterPos',
+        'durChapterTime',
+      ]) {
+        for (final value in ['invalid', '-1', 1.5]) {
+          expect(
+            () => WebServiceImportService.parseBookItem({
+              'bookUrl': 'https://example.com/book',
+              key: value,
+            }),
+            throwsFormatException,
+          );
+        }
+      }
+    });
 
     test('导入的书籍按导入时间排到书架首位，不沿用手机端旧时间戳', () async {
       final database = AppDatabase.forTesting(NativeDatabase.memory());
@@ -151,4 +201,57 @@ void main() {
       );
     });
   });
+}
+
+class _SnapshotAdapter implements HttpClientAdapter {
+  _SnapshotAdapter(this.requests, {this.includeMalformedRecords = false});
+
+  final List<String> requests;
+  final bool includeMalformedRecords;
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async {
+    requests.add(options.uri.path);
+    final Object payload;
+    switch (options.uri.path) {
+      case '/getBookSources':
+        payload = [
+          {'bookSourceUrl': 'https://example.com', 'bookSourceName': '书源'},
+        ];
+      case '/getBookshelf':
+        payload = [
+          {
+            'bookUrl': '/storage/emulated/0/book.epub',
+            'origin': 'loc_book',
+            'name': '本地 EPUB',
+            'author': '作者',
+            'type': '264',
+          },
+          if (includeMalformedRecords) ...[
+            {'bookUrl': '   ', 'type': 264},
+            {
+              'bookUrl': 'https://example.com/invalid-progress',
+              'durChapterPos': 'invalid',
+              'durChapterTime': 999,
+            },
+          ],
+        ];
+      default:
+        throw StateError('Unexpected offline endpoint: ${options.uri}');
+    }
+    return ResponseBody.fromString(
+      jsonEncode({'isSuccess': true, 'data': payload}),
+      200,
+      headers: {
+        Headers.contentTypeHeader: [Headers.jsonContentType],
+      },
+    );
+  }
+
+  @override
+  void close({bool force = false}) {}
 }

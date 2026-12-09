@@ -16,6 +16,40 @@ class WindowUtils {
   static const double _defaultHeight = 800;
 
   static bool _preventCloseInstalled = false;
+  static final List<WebServiceProgressSyncRegistration> _webServiceSyncStack =
+      [];
+
+  static WebServiceProgressSyncRegistration? get _activeWebServiceSync =>
+      _webServiceSyncStack.isEmpty ? null : _webServiceSyncStack.last;
+
+  /// Registers the currently visible reader's Web Service progress bridge.
+  ///
+  /// [capture] must synchronously freeze the last visible position. The close
+  /// guard invokes it before starting any asynchronous persistence work, then
+  /// awaits [flush] with a bounded deadline. A token is returned so a reader
+  /// that is replaced cannot unregister a newer reader's bridge.
+  static WebServiceProgressSyncRegistration registerWebServiceProgressSync({
+    required void Function() capture,
+    required Future<bool> Function(Duration timeout) flush,
+  }) {
+    final registration = WebServiceProgressSyncRegistration._(
+      capture: capture,
+      flush: flush,
+    );
+    _webServiceSyncStack.add(registration);
+    return registration;
+  }
+
+  static void _unregisterWebServiceProgressSync(
+    WebServiceProgressSyncRegistration registration,
+  ) {
+    _webServiceSyncStack.remove(registration);
+  }
+
+  @visibleForTesting
+  static void resetWebServiceProgressSyncForTesting() {
+    _webServiceSyncStack.clear();
+  }
 
   static Future<void> initWindow({bool customTitleBar = false}) async {
     try {
@@ -120,6 +154,24 @@ class WindowUtils {
   }
 }
 
+/// Lifetime token returned by [WindowUtils.registerWebServiceProgressSync].
+class WebServiceProgressSyncRegistration {
+  WebServiceProgressSyncRegistration._({
+    required this.capture,
+    required this.flush,
+  });
+
+  final void Function() capture;
+  final Future<bool> Function(Duration timeout) flush;
+  bool _unregistered = false;
+
+  void unregister() {
+    if (_unregistered) return;
+    _unregistered = true;
+    WindowUtils._unregisterWebServiceProgressSync(this);
+  }
+}
+
 /// 窗口关闭守卫：拦下第一次关闭请求，等持久化完成后再销毁窗口。
 class _WindowCloseGuard with WindowListener {
   bool _destroying = false;
@@ -133,12 +185,54 @@ class _WindowCloseGuard with WindowListener {
     );
     if (_destroying) return;
     _destroying = true;
-    unawaited(_persistThenDestroy());
+    // Freeze the reader's last visible coordinate synchronously. The actual
+    // network flush starts below and may outlive this callback's turn.
+    final registration = WindowUtils._activeWebServiceSync;
+    if (registration != null) {
+      try {
+        registration.capture();
+      } catch (error) {
+        LogHelper.warning('[WindowClose] Web Service 进度快照捕获失败', error: error);
+      }
+    }
+    unawaited(_persistThenDestroy(registration));
   }
 
-  Future<void> _persistThenDestroy() async {
+  Future<void> _persistThenDestroy(
+    WebServiceProgressSyncRegistration? registration,
+  ) async {
     var waitTimedOut = false;
     try {
+      // Start the remote flush alongside local persistence so a slow phone
+      // never extends the existing close budget. Its own timeout is still
+      // bounded and the transport remains owned by the controller.
+      final remoteFlushSpan = CloseDiagnostics.start(
+        'web_service_progress_flush',
+      );
+      final webServiceFlush = registration == null
+          ? Future<bool>.value(true)
+          : Future<bool>.sync(
+                  () => registration.flush(const Duration(seconds: 2)),
+                )
+                .timeout(
+                  const Duration(seconds: 2),
+                  onTimeout: () {
+                    waitTimedOut = true;
+                    remoteFlushSpan.waitTimedOut();
+                    LogHelper.warning(
+                      '[WindowClose] Web Service 进度 flush 超时，继续关闭',
+                    );
+                    return false;
+                  },
+                )
+                .catchError((error) {
+                  LogHelper.warning(
+                    '[WindowClose] Web Service 进度 flush 失败',
+                    error: error,
+                  );
+                  return false;
+                });
+
       // 阅读进度写库队列 + 临时进度落盘，各自限时，失败不阻断关闭。
       final progressSpan = CloseDiagnostics.start(
         'progress_flush',
@@ -165,12 +259,18 @@ class _WindowCloseGuard with WindowListener {
           LogHelper.warning('[WindowClose] 临时进度落盘超时，放弃等待');
         },
       );
+      final webServiceSuccess = await webServiceFlush;
+      remoteFlushSpan.finish(
+        result: webServiceSuccess ? 'acknowledged' : 'failed',
+      );
+      if (!webServiceSuccess) waitTimedOut = true;
       CloseDiagnostics.event(
         'persistence_waits_finished',
         result: waitTimedOut ? 'timeout_continuing' : 'completed_futures',
         fields: {
           'pending': ProgressWriteQueue.pendingCount,
           'allWritesSuccessful': 'unknown_see_individual_tasks',
+          'webServiceProgressFlushed': webServiceSuccess,
         },
       );
       LogHelper.info('[WindowClose] 退出前持久化等待结束，开始关闭窗口（保存结果见各任务记录）');

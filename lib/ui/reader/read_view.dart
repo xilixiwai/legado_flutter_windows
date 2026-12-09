@@ -10,6 +10,8 @@ import 'page_entities/text_line.dart';
 import 'page_entities/read_config.dart';
 import 'page_entities/page_flip_style.dart';
 import 'painter/text_page_painter.dart';
+import 'simulation/simulation_curl_geometry.dart';
+import 'simulation/simulation_page_painter.dart';
 import '../settings/replace_rule_edit_page.dart';
 import '../../utils/logger.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -17,7 +19,19 @@ import 'package:url_launcher/url_launcher.dart';
 typedef BoundaryPageResolver = Future<TextPage?> Function();
 typedef PageTurnCallback = FutureOr<void> Function();
 
+/// A one-shot request used by ReadPage's keyboard handler to let ReadView own
+/// the visual turn. The business callback still runs only after the animation
+/// completes, preserving the existing page/generation gates in ReadPage.
+final class SimulationTurnRequest {
+  const SimulationTurnRequest({required this.forward, required this.serial});
+
+  final bool forward;
+  final int serial;
+}
+
 const double _chapterBoundarySpacing = 48;
+
+enum _SelectionHandle { start, end }
 
 double _pageContentHeight(TextPage page) {
   return page.lines.fold<double>(
@@ -60,6 +74,8 @@ class ReadView extends StatefulWidget {
   final PageFlipStyle flipStyle;
   final PageTurnCallback? onNextPage;
   final PageTurnCallback? onPreviousPage;
+  final ValueListenable<SimulationTurnRequest?>? simulationTurnRequests;
+  final ValueListenable<int>? turnInvalidations;
   final VoidCallback? onToggleMenu;
   final VoidCallback? onUserInteraction;
   final Function(int lineIndex)? onLineTap;
@@ -96,6 +112,8 @@ class ReadView extends StatefulWidget {
     this.flipStyle = PageFlipStyle.none,
     this.onNextPage,
     this.onPreviousPage,
+    this.simulationTurnRequests,
+    this.turnInvalidations,
     this.onToggleMenu,
     this.onUserInteraction,
     this.onLineTap,
@@ -118,7 +136,15 @@ class _ReadViewState extends State<ReadView>
     with SingleTickerProviderStateMixin {
   final int _currentLineIndex = -1;
   bool _selectionActive = false; // 按住延迟后激活
-  DateTime? _panStartTime; // 拖动开始时间
+  Timer? _selectionHoldTimer;
+  Stopwatch? _holdElapsed;
+  int? _activePointer;
+  VelocityTracker? _pointerVelocity;
+  Offset? _lastPointerPosition;
+  bool _pointerMoved = false;
+  bool _pointerTurnBlocked = false;
+  _SelectionHandle? _draggingSelectionHandle;
+  Offset _handleDragOffset = Offset.zero;
   Offset? _panStartLocalPosition;
   Offset _panTotalDelta = Offset.zero;
   bool _isPageSwipe = false;
@@ -148,6 +174,19 @@ class _ReadViewState extends State<ReadView>
   int _idleScrollRequest = 0;
   bool _scrollPreviewForward = true;
   bool _selectionOnScrollPreviewPage = false;
+  SimulationCorner? _simulationCorner;
+  Offset? _simulationTouch;
+  Offset? _simulationDragOrigin;
+  bool _simulationDragActive = false;
+  bool _selectionGestureBlocked = false;
+  Offset? _simulationSettleFrom;
+  Offset? _simulationSettleTarget;
+  bool _turnCommitRequested = false;
+  Curve _simulationAnimationCurve = Curves.easeInOutCubic;
+  int _turnEpoch = 0;
+  int _activeTurnEpoch = 0;
+  Size? _lastLayoutSize;
+  int _lastKeyboardRequestSerial = 0;
 
   // 鼠标滚轮翻页相关
   DateTime _lastScrollTime = DateTime.now();
@@ -157,15 +196,18 @@ class _ReadViewState extends State<ReadView>
 
   // 选中按住延迟
   static const Duration _holdDuration = Duration(milliseconds: 260);
+  static const double _selectionSlop = 24;
+  static const double _directionSlop = 24;
   static const double _swipeMinDistance = 72;
   static const double _swipeMinVelocity = 520;
   static const double _swipeAxisRatio = 1.2;
-  static const double _scrollDragMinDistance = 8;
 
   @override
   void initState() {
     super.initState();
     widget.epubLinkHighlight?.addListener(_revealEpubLinkHighlight);
+    widget.simulationTurnRequests?.addListener(_handleSimulationTurnRequest);
+    widget.turnInvalidations?.addListener(_handleTurnInvalidation);
     _animController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 380),
@@ -186,6 +228,9 @@ class _ReadViewState extends State<ReadView>
   @override
   void dispose() {
     widget.epubLinkHighlight?.removeListener(_revealEpubLinkHighlight);
+    widget.simulationTurnRequests?.removeListener(_handleSimulationTurnRequest);
+    widget.turnInvalidations?.removeListener(_handleTurnInvalidation);
+    _invalidateActiveTurn();
     _animController?.dispose();
     super.dispose();
   }
@@ -197,8 +242,28 @@ class _ReadViewState extends State<ReadView>
       oldWidget.epubLinkHighlight?.removeListener(_revealEpubLinkHighlight);
       widget.epubLinkHighlight?.addListener(_revealEpubLinkHighlight);
     }
+    if (oldWidget.simulationTurnRequests != widget.simulationTurnRequests) {
+      oldWidget.simulationTurnRequests?.removeListener(
+        _handleSimulationTurnRequest,
+      );
+      widget.simulationTurnRequests?.addListener(_handleSimulationTurnRequest);
+    }
+    if (oldWidget.turnInvalidations != widget.turnInvalidations) {
+      oldWidget.turnInvalidations?.removeListener(_handleTurnInvalidation);
+      widget.turnInvalidations?.addListener(_handleTurnInvalidation);
+    }
+    if (oldWidget.page != widget.page ||
+        oldWidget.flipStyle != widget.flipStyle ||
+        oldWidget.config != widget.config ||
+        oldWidget.backgroundImage != widget.backgroundImage ||
+        !identical(oldWidget.inlineImages, widget.inlineImages) ||
+        oldWidget.nextPage != widget.nextPage ||
+        oldWidget.previousPage != widget.previousPage) {
+      _invalidateActiveTurn();
+    }
     if (oldWidget.page != widget.page ||
         oldWidget.flipStyle != widget.flipStyle) {
+      _clearSelection();
       _resetScrollPreview();
       _idleScrollNextPage = null;
       _idleScrollSecondaryPage = null;
@@ -326,16 +391,32 @@ class _ReadViewState extends State<ReadView>
         children: [
           Positioned.fill(
             child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTapUp: _handleTapUp,
-              onPanDown: _handlePanDown,
-              onPanStart: _handlePanStart,
-              onPanUpdate: _handlePanUpdate,
-              onPanEnd: _handlePanEnd,
-              onPanCancel: _resetPanTracking,
-              child: CustomPaint(painter: _buildPainter()),
+              // Retain ownership of taps against ReadPage's outer menu tap.
+              // All content arbitration still runs in the single pointer path.
+              onTap: () {},
+              child: Listener(
+                behavior: HitTestBehavior.opaque,
+                onPointerDown: _handlePointerDown,
+                onPointerMove: _handlePointerMove,
+                onPointerUp: _handlePointerUp,
+                onPointerCancel: _handlePointerCancel,
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    final size = constraints.biggest;
+                    if (_lastLayoutSize != null && _lastLayoutSize != size) {
+                      _invalidateActiveTurn();
+                    }
+                    _lastLayoutSize = size;
+                    return CustomPaint(painter: _buildPainter());
+                  },
+                ),
+              ),
             ),
           ),
+          if (_selStartLine != null && _selEndLine != null) ...[
+            _buildSelectionHandle(_SelectionHandle.start),
+            _buildSelectionHandle(_SelectionHandle.end),
+          ],
           if (_showToolbar) _buildToolbar(),
         ],
       ),
@@ -350,7 +431,7 @@ class _ReadViewState extends State<ReadView>
   }
 
   void _handleMouseScroll(PointerScrollEvent event) {
-    if (_isAnimating || _isResolvingTurn) return;
+    if (_turnInputBlocked || _activePointer != null) return;
     if (widget.flipStyle == PageFlipStyle.scroll) {
       _handleContinuousScroll(event);
       return;
@@ -397,7 +478,7 @@ class _ReadViewState extends State<ReadView>
   }
 
   Future<void> _applyContinuousScroll(double delta) async {
-    if (_isAnimating || _isResolvingTurn) return;
+    if (_isAnimating || _isResolvingTurn || _hasActiveSelection) return;
     if (delta == 0) return;
 
     final forward = delta > 0;
@@ -517,7 +598,10 @@ class _ReadViewState extends State<ReadView>
   }
 
   void _handleTapUp(TapUpDetails details) {
-    if (_isAnimating || _isResolvingTurn) return;
+    if (_turnInputBlocked) {
+      if (_hasActiveSelection) _dismissToolbar();
+      return;
+    }
 
     // 工具条显示时点击任意位置先消失工具条
     if (_showToolbar) {
@@ -525,8 +609,8 @@ class _ReadViewState extends State<ReadView>
       return;
     }
 
-    final screenWidth = MediaQuery.of(context).size.width;
-    final tapX = details.globalPosition.dx;
+    final screenWidth = (context.findRenderObject() as RenderBox).size.width;
+    final tapX = details.localPosition.dx;
 
     final lineIndex = _getLineIndexAtPosition(details.localPosition.dy);
     if (lineIndex >= 0) {
@@ -575,17 +659,22 @@ class _ReadViewState extends State<ReadView>
       }
     }
 
+    if (_selStartLine != null || _selEndLine != null || _selectionActive) {
+      _dismissToolbar();
+      return;
+    }
+
     // 左侧 1/3 区域点击 - 上一页
     if (tapX < screenWidth / 3) {
       LogHelper.debug('[翻页] 点击左侧上一页', module: DebugFlags.pageFlipKey);
-      _turnPage(forward: false);
+      _turnPage(forward: false, clickY: details.localPosition.dy);
       return;
     }
 
     // 右侧 1/3 区域点击 - 下一页
     if (tapX > screenWidth * 2 / 3) {
       LogHelper.debug('[翻页] 点击右侧下一页', module: DebugFlags.pageFlipKey);
-      _turnPage(forward: true);
+      _turnPage(forward: true, clickY: details.localPosition.dy);
       return;
     }
 
@@ -593,28 +682,31 @@ class _ReadViewState extends State<ReadView>
     widget.onToggleMenu?.call();
   }
 
-  void _handlePanDown(DragDownDetails details) {
-    if (_isAnimating || _isResolvingTurn) return;
-    _panStartLocalPosition = details.localPosition;
-    _panStartTime = DateTime.now();
-    _panTotalDelta = Offset.zero;
-    _isPageSwipe = false;
-    _isScrollDrag = false;
-    _selectionActive = false;
-    _selectionOnScrollPreviewPage = _isPreviewPageAtPosition(
-      details.localPosition.dy,
-    );
-    _panAnchorLine = _getLineIndexAtPosition(details.localPosition.dy);
-    _panAnchorChar = _panAnchorLine == null || _panAnchorLine! < 0
-        ? null
-        : _getCharIndexAtPosition(_panAnchorLine!, details.localPosition.dx);
-  }
-
-  Future<void> _turnPage({required bool forward}) async {
-    if (_isAnimating || _isResolvingTurn) return;
+  Future<void> _turnPage({
+    required bool forward,
+    double? clickY,
+    bool keyboard = false,
+  }) async {
+    if (_turnInputBlocked) return;
     final toPage = forward ? widget.nextPage : widget.previousPage;
     if (widget.flipStyle != PageFlipStyle.none && toPage != null) {
-      _startAnimation(toPage, forward);
+      final box = context.findRenderObject() as RenderBox?;
+      final size = box?.size ?? Size.zero;
+      final corner = widget.flipStyle == PageFlipStyle.simulation
+          ? selectSimulationCorner(size, isForward: forward, clickY: clickY)
+          : null;
+      _startAnimation(
+        toPage,
+        forward,
+        corner: corner,
+        duration: widget.flipStyle == PageFlipStyle.simulation
+            ? (keyboard
+                  ? simulationKeyboardCurlDuration
+                  : simulationTapCurlDuration)
+            : null,
+        curve: Curves.easeInOutCubic,
+        commit: true,
+      );
       return;
     }
     if (widget.flipStyle != PageFlipStyle.none) {
@@ -622,6 +714,8 @@ class _ReadViewState extends State<ReadView>
           ? widget.resolveNextBoundaryPage
           : widget.resolvePreviousBoundaryPage;
       if (resolver != null) {
+        final requestEpoch = ++_turnEpoch;
+        final sourcePage = widget.page;
         _isResolvingTurn = true;
         TextPage? boundaryPage;
         try {
@@ -632,11 +726,31 @@ class _ReadViewState extends State<ReadView>
         } catch (e) {
           LogHelper.warning('[动画] 边界页预览失败', error: e);
         } finally {
-          _isResolvingTurn = false;
+          if (requestEpoch == _turnEpoch) _isResolvingTurn = false;
         }
-        if (!mounted) return;
+        if (!mounted ||
+            requestEpoch != _turnEpoch ||
+            widget.page != sourcePage) {
+          return;
+        }
         if (boundaryPage != null) {
-          _startAnimation(boundaryPage, forward);
+          final box = context.findRenderObject() as RenderBox?;
+          final size = box?.size ?? Size.zero;
+          final corner = widget.flipStyle == PageFlipStyle.simulation
+              ? selectSimulationCorner(size, isForward: forward, clickY: clickY)
+              : null;
+          _startAnimation(
+            boundaryPage,
+            forward,
+            corner: corner,
+            duration: widget.flipStyle == PageFlipStyle.simulation
+                ? (keyboard
+                      ? simulationKeyboardCurlDuration
+                      : simulationTapCurlDuration)
+                : null,
+            curve: Curves.easeInOutCubic,
+            commit: true,
+          );
           return;
         }
       }
@@ -798,158 +912,219 @@ class _ReadViewState extends State<ReadView>
     return null;
   }
 
-  void _handlePanStart(DragStartDetails details) {
-    if (_isAnimating || _isResolvingTurn) return;
-    widget.onUserInteraction?.call();
-    // 有新拖动时先隐藏工具条
-    if (_showToolbar) {
-      setState(() {
-        _showToolbar = false;
-        _selectedText = null;
-        _toolbarPos = null;
-      });
-    }
-    // 记录起始位置但不立即激活选中
-    _selectionActive = false;
-    _panStartTime ??= DateTime.now();
-    _panStartLocalPosition ??= details.localPosition;
+  // One pointer owns content selection, handle movement, or page movement.
+  // Raw pointer events keep the hold timer alive inside the touch-slop region;
+  // there is no second gesture recognizer competing with content selection.
+  void _handlePointerDown(PointerDownEvent event) {
+    if (_activePointer != null || event.buttons != kPrimaryButton) return;
+    _activePointer = event.pointer;
+    _holdElapsed = Stopwatch()..start();
+    _pointerVelocity = VelocityTracker.withKind(event.kind)
+      ..addPosition(event.timeStamp, event.localPosition);
+    _panStartLocalPosition = _lastPointerPosition = event.localPosition;
     _panTotalDelta = Offset.zero;
-    _isPageSwipe = false;
-    _panAnchorLine ??= _getLineIndexAtPosition(details.localPosition.dy);
-    if (_panAnchorChar == null &&
-        _panAnchorLine != null &&
-        _panAnchorLine! >= 0) {
-      _panAnchorChar = _getCharIndexAtPosition(
-        _panAnchorLine!,
-        details.localPosition.dx,
+    _pointerMoved = false;
+    _pointerTurnBlocked = _isAnimating || _isResolvingTurn;
+    _selectionGestureBlocked = _hasActiveSelection;
+    widget.onUserInteraction?.call();
+
+    if (_selectionGestureBlocked) {
+      _draggingSelectionHandle = _hitSelectionHandle(event.localPosition);
+      if (_draggingSelectionHandle != null) {
+        final line =
+            _selectionPage.lines[(_draggingSelectionHandle ==
+                    _SelectionHandle.start
+                ? _selStartLine
+                : _selEndLine)!];
+        _handleDragOffset =
+            event.localPosition -
+            _selectionHandlePosition(_draggingSelectionHandle!) +
+            Offset(0, line.lineHeight / 2 + 10);
+        setState(() => _showToolbar = false);
+      }
+      return;
+    }
+    _selectionOnScrollPreviewPage = _isPreviewPageAtPosition(
+      event.localPosition.dy,
+    );
+    _panAnchorLine = _getLineIndexAtPosition(event.localPosition.dy);
+    if (_panAnchorLine! < 0 ||
+        _selectionPage.lines[_panAnchorLine!].chars.isEmpty) {
+      _panAnchorLine = null;
+      return;
+    }
+    _panAnchorChar = _getCharIndexAtPosition(
+      _panAnchorLine!,
+      event.localPosition.dx,
+    );
+    _selectionHoldTimer = Timer(_holdDuration, _activateSelectionIfLongPressed);
+  }
+
+  void _handlePointerMove(PointerMoveEvent event) {
+    if (event.pointer != _activePointer) return;
+    // Also honor an elapsed hold if event delivery or the timer was delayed.
+    if (_selectionHoldTimer != null &&
+        (_holdElapsed?.elapsed ?? Duration.zero) >= _holdDuration) {
+      _selectionHoldTimer?.cancel();
+      _activateSelectionIfLongPressed();
+    }
+    _pointerVelocity?.addPosition(event.timeStamp, event.localPosition);
+    final delta = event.localPosition - _lastPointerPosition!;
+    _lastPointerPosition = event.localPosition;
+    _panTotalDelta = event.localPosition - _panStartLocalPosition!;
+    final horizontal = _panTotalDelta.dx.abs();
+    final vertical = _panTotalDelta.dy.abs();
+    if (_panTotalDelta.distance > _selectionSlop) _pointerMoved = true;
+
+    if (_draggingSelectionHandle != null) {
+      _updateSelectionEndpoint(
+        event.localPosition - _handleDragOffset,
+        handle: _draggingSelectionHandle!,
       );
+      return;
+    }
+    if (_selectionGestureBlocked) return;
+    if (_selectionActive) {
+      _updateSelectionEndpoint(event.localPosition);
+      return;
+    }
+    if (_pointerTurnBlocked || _isAnimating || _isResolvingTurn) return;
+    if (_isPageSwipe) {
+      if (_simulationDragActive) _updateSimulationDrag(event.localPosition);
+      return;
+    }
+    if (widget.flipStyle == PageFlipStyle.scroll &&
+        (_isScrollDrag ||
+            (vertical >= _directionSlop &&
+                vertical > horizontal * _swipeAxisRatio))) {
+      _claimPageMovement(scroll: true);
+      unawaited(_applyContinuousScroll(-delta.dy));
+      return;
+    }
+    if (_isPanInPageTurnZone() &&
+        horizontal > _directionSlop &&
+        horizontal > vertical * _swipeAxisRatio) {
+      _claimPageMovement();
+      if (widget.flipStyle == PageFlipStyle.simulation) {
+        _updateSimulationDrag(event.localPosition);
+      }
     }
   }
 
-  void _handlePanUpdate(DragUpdateDetails details) {
-    if (_isAnimating || _isResolvingTurn) return;
-    if (_panStartLocalPosition != null) {
-      _panTotalDelta = details.localPosition - _panStartLocalPosition!;
-    } else {
-      _panTotalDelta += details.delta;
-    }
-
-    final horizontal = _panTotalDelta.dx.abs();
-    final vertical = _panTotalDelta.dy.abs();
-    _activateSelectionIfLongPressed();
-
-    if (!_selectionActive &&
-        widget.flipStyle == PageFlipStyle.scroll &&
-        !_isPageSwipe &&
-        (_isScrollDrag ||
-            (vertical >= _scrollDragMinDistance &&
-                vertical > horizontal * _swipeAxisRatio))) {
-      _isScrollDrag = true;
-      _panAnchorLine = null;
-      _panAnchorChar = null;
-      // 手指向上移动时内容向前滚动，与鼠标滚轮方向保持一致。
-      unawaited(_applyContinuousScroll(-details.delta.dy));
-      return;
-    }
-
-    if (!_selectionActive &&
-        _isPanInPageTurnZone() &&
-        (horizontal >= _swipeMinDistance || _isPageSwipe) &&
-        horizontal > vertical * _swipeAxisRatio) {
-      _isPageSwipe = true;
-      _panAnchorLine = null;
-      _panAnchorChar = null;
-      return;
-    }
-
-    if (_isPageSwipe) return;
-    if (_panAnchorLine == null || _panAnchorLine! < 0) return;
-
-    if (!_selectionActive) return;
-
-    final lineIndex = _getLineIndexAtPosition(details.localPosition.dy);
-    if (lineIndex < 0) return;
-    final charIndex = _getCharIndexAtPosition(
-      lineIndex,
-      details.localPosition.dx,
-    );
-    setState(() {
-      _selEndLine = lineIndex;
-      _selEndChar = charIndex;
-    });
+  void _claimPageMovement({bool scroll = false}) {
+    _selectionHoldTimer?.cancel();
+    _selectionHoldTimer = null;
+    _isPageSwipe = !scroll;
+    _isScrollDrag = scroll;
+    // A decisive movement owns this gesture; small jitter never clears these.
+    _panAnchorLine = _panAnchorChar = null;
   }
 
   void _activateSelectionIfLongPressed() {
-    if (_selectionActive ||
-        _panStartTime == null ||
-        _panAnchorLine == null ||
-        _panAnchorLine! < 0) {
+    _selectionHoldTimer = null;
+    if (!mounted ||
+        _activePointer == null ||
+        _pointerMoved ||
+        _isPageSwipe ||
+        _isScrollDrag ||
+        _panAnchorLine == null) {
       return;
     }
-    final elapsed = DateTime.now().difference(_panStartTime!).inMilliseconds;
-    if (elapsed < _holdDuration.inMilliseconds) return;
 
-    // 长按优先于水平翻页，避免选中文字时触发翻页。
-    _selectionActive = true;
-    _selStartLine = _panAnchorLine;
-    _selStartChar = _panAnchorChar ?? 0;
-    _selEndLine = _panAnchorLine;
-    _selEndChar = _panAnchorChar ?? 0;
+    // A hold may interrupt an uncommitted tap/key curl. Freeze its current
+    // geometry and roll back; only the selection owns subsequent movement.
+    if (widget.flipStyle == PageFlipStyle.simulation &&
+        (_simulationDragActive || _isAnimating)) {
+      _cancelSimulationDragForSelection();
+    } else if (_isAnimating) {
+      return;
+    }
+    if (_isResolvingTurn) {
+      // Revoke the pending lookup without dropping the pointer's text anchor.
+      ++_turnEpoch;
+      _isResolvingTurn = false;
+    }
+    final line = _selectionPage.lines[_panAnchorLine!];
+    final start = (_panAnchorChar ?? 0).clamp(0, line.charCount - 1);
+    setState(() {
+      _selectionActive = true;
+      _selStartLine = _selEndLine = _panAnchorLine;
+      _selStartChar = start;
+      _selEndChar = start + 1;
+    });
   }
 
-  void _handlePanEnd(DragEndDetails details) {
-    if (_isAnimating || _isResolvingTurn) {
-      _resetPanTracking();
-      return;
-    }
-    if (_isScrollDrag) {
-      _resetPanTracking();
-      return;
-    }
-    final velocity = details.velocity.pixelsPerSecond;
-    if (!_selectionActive &&
-        _isPanInPageTurnZone() &&
-        _shouldTurnPageBySwipe(velocity)) {
-      final dx = velocity.dx.abs() >= _swipeMinVelocity
-          ? velocity.dx
-          : _panTotalDelta.dx;
-      final forward = dx < 0;
-      LogHelper.debug(
-        '[翻页] 横向滑动触发: dx=${_panTotalDelta.dx}, velocity=${velocity.dx}, forward=$forward',
-        module: DebugFlags.pageFlipKey,
-      );
-      _resetPanTracking();
-      _turnPage(forward: forward);
-      return;
-    }
+  void _updateSelectionEndpoint(
+    Offset position, {
+    _SelectionHandle handle = _SelectionHandle.end,
+  }) {
+    final line = _getLineIndexAtPosition(position.dy);
+    if (line < 0) return;
+    final char = _getCharIndexAtPosition(line, position.dx);
+    setState(() {
+      if (handle == _SelectionHandle.start) {
+        _selStartLine = line;
+        _selStartChar = char;
+      } else {
+        _selEndLine = line;
+        _selEndChar = char;
+      }
+    });
+  }
 
-    if (!_selectionActive || _selStartLine == null || _selEndLine == null) {
-      // 按住时间不足就松开了，清除临时状态
-      _resetPanTracking();
-      return;
-    }
-    final selectedText = _getSelectedText();
-    if (selectedText.isNotEmpty) {
-      setState(() {
-        _selectedText = selectedText;
-        _toolbarPos = details.localPosition;
-        _showToolbar = true;
-      });
+  void _handlePointerUp(PointerUpEvent event) {
+    if (event.pointer != _activePointer) return;
+    _pointerVelocity?.addPosition(event.timeStamp, event.localPosition);
+    final velocity =
+        _pointerVelocity?.getVelocity().pixelsPerSecond ?? Offset.zero;
+    if (_draggingSelectionHandle != null || _selectionActive) {
+      _showSelectionToolbar(event.localPosition);
+    } else if (_selectionGestureBlocked) {
+      if (!_pointerMoved) _dismissToolbar();
+    } else if (_simulationDragActive) {
+      _settleSimulationDrag(commit: _shouldCommitSimulationDrag(velocity));
+    } else if (!_pointerTurnBlocked && !_isScrollDrag) {
+      if (_isPageSwipe && _shouldTurnPageBySwipe(velocity)) {
+        _turnPage(forward: _panTotalDelta.dx < 0);
+      } else if (!_pointerMoved) {
+        _handleTapUp(
+          TapUpDetails(
+            localPosition: event.localPosition,
+            globalPosition: event.position,
+            kind: event.kind,
+          ),
+        );
+      }
     }
     _resetPanTracking();
+  }
+
+  void _showSelectionToolbar(Offset position) {
+    final text = _getSelectedText();
+    setState(() {
+      _selectedText = text;
+      _toolbarPos = position;
+      _showToolbar = text.isNotEmpty;
+    });
   }
 
   bool _shouldTurnPageBySwipe(Offset velocity) {
     final horizontal = _panTotalDelta.dx.abs();
     final vertical = _panTotalDelta.dy.abs();
-    final velocityX = velocity.dx.abs();
-    final velocityY = velocity.dy.abs();
-    final distanceTriggered =
-        horizontal >= _swipeMinDistance &&
-        horizontal > vertical * _swipeAxisRatio;
-    final velocityTriggered =
-        velocityX >= _swipeMinVelocity && velocityX > velocityY;
-    return distanceTriggered || velocityTriggered;
+    return (horizontal >= _swipeMinDistance &&
+            horizontal > vertical * _swipeAxisRatio) ||
+        (velocity.dx.abs() >= _swipeMinVelocity &&
+            velocity.dx.abs() > velocity.dy.abs());
+  }
+
+  bool _shouldCommitSimulationDrag(Offset velocity) {
+    final direction = _isForward ? -1.0 : 1.0;
+    final distance = _panTotalDelta.dx * direction;
+    final speed = velocity.dx * direction;
+    if (distance <= 0 || speed <= -_swipeMinVelocity) return false;
+    return (distance >= _swipeMinDistance &&
+            distance > _panTotalDelta.dy.abs() * _swipeAxisRatio) ||
+        (speed >= _swipeMinVelocity && speed > velocity.dy.abs());
   }
 
   bool _isPanInPageTurnZone() {
@@ -961,14 +1136,179 @@ class _ReadViewState extends State<ReadView>
   }
 
   void _resetPanTracking() {
+    _selectionHoldTimer?.cancel();
+    _selectionHoldTimer = null;
+    _holdElapsed?.stop();
+    _holdElapsed = null;
+    _activePointer = null;
+    _pointerVelocity = null;
+    _lastPointerPosition = null;
     _selectionActive = false;
-    _panStartTime = null;
     _panStartLocalPosition = null;
     _panTotalDelta = Offset.zero;
     _isPageSwipe = false;
     _isScrollDrag = false;
-    _panAnchorLine = null;
-    _panAnchorChar = null;
+    _panAnchorLine = _panAnchorChar = null;
+    _selectionGestureBlocked = false;
+    _draggingSelectionHandle = null;
+    _pointerTurnBlocked = false;
+  }
+
+  bool get _hasActiveSelection =>
+      _selectionActive ||
+      _draggingSelectionHandle != null ||
+      _showToolbar ||
+      _selectedText != null ||
+      _selStartLine != null ||
+      _selEndLine != null;
+
+  bool get _turnInputBlocked =>
+      _hasActiveSelection ||
+      _isAnimating ||
+      _isResolvingTurn ||
+      _simulationDragActive;
+
+  void _handleSimulationTurnRequest() {
+    final request = widget.simulationTurnRequests?.value;
+    if (request == null || request.serial <= _lastKeyboardRequestSerial) return;
+    _lastKeyboardRequestSerial = request.serial;
+    if (widget.flipStyle != PageFlipStyle.simulation ||
+        _turnInputBlocked ||
+        _activePointer != null) {
+      return;
+    }
+    _turnPage(forward: request.forward, keyboard: true);
+  }
+
+  void _updateSimulationDrag(Offset localPosition) {
+    final box = context.findRenderObject() as RenderBox?;
+    if (box == null || !box.hasSize) return;
+    final start = _panStartLocalPosition;
+    if (start == null) return;
+    final size = box.size;
+    // Direction belongs to actual horizontal movement, never the pressed half.
+    final forward = _simulationDragActive ? _isForward : _panTotalDelta.dx < 0;
+    final corner = selectSimulationCorner(
+      size,
+      isForward: forward,
+      clickY: start.dy,
+    );
+    final fixed = Offset(
+      corner.isLeft ? 0 : size.width,
+      corner.isTop ? 0 : size.height,
+    );
+    final delta = localPosition - start;
+    // Start at the fixed corner, then smoothly remove the grab offset. Even
+    // an interior press cannot jump the fold into half the page on its first frame.
+    final directedX = forward
+        ? delta.dx.clamp(-double.infinity, 0.0)
+        : delta.dx.clamp(0.0, double.infinity);
+    final fraction = (directedX.abs() / (size.width * .5)).clamp(0.0, 1.0);
+    final follow = fraction * fraction * (3 - 2 * fraction);
+    final touch =
+        fixed + Offset(directedX, delta.dy) + (start - fixed) * follow;
+    final destination = forward ? widget.nextPage : widget.previousPage;
+    if (destination == null) return;
+    if (!_simulationDragActive) {
+      _simulationCorner = corner;
+      _isForward = forward;
+      _animFromPage = widget.page;
+      _animToPage = destination;
+      _simulationDragOrigin = fixed;
+      _simulationDragActive = true;
+    }
+    _simulationTouch = touch;
+    setState(() {});
+  }
+
+  void _settleSimulationDrag({required bool commit}) {
+    final controller = _animController;
+    final touch = _simulationTouch;
+    final corner = _simulationCorner;
+    final box = context.findRenderObject() as RenderBox?;
+    if (controller == null || touch == null || corner == null || box == null) {
+      _simulationDragActive = false;
+      _clearSimulationFrame();
+      setState(() {});
+      if (commit) _turnPage(forward: _isForward);
+      return;
+    }
+    final size = box.size;
+    final forward = !corner.isLeft;
+    final target = commit
+        ? computeTapCurlTouchPoint(
+            size,
+            isForward: forward,
+            corner: corner,
+            t: 1,
+          )
+        : _simulationDragOrigin ??
+              Offset(
+                corner.isLeft ? 0 : size.width,
+                corner.isTop ? 0 : size.height,
+              );
+    final duration = estimateSimulationCurlSettleDuration(
+      size,
+      currentTouch: touch,
+      targetTouch: target,
+    );
+    _simulationDragActive = false;
+    _simulationTouch = null;
+    _simulationSettleFrom = touch;
+    _simulationSettleTarget = target;
+    _turnCommitRequested = commit;
+    _simulationAnimationCurve = Curves.easeOutCubic;
+    if (duration == Duration.zero) {
+      _finishSimulationTurn(commit: commit);
+      return;
+    }
+    controller
+      ..duration = duration
+      ..reset();
+    _activeTurnEpoch = ++_turnEpoch;
+    _isAnimating = true;
+    controller.forward();
+    setState(() {});
+  }
+
+  void _cancelSimulationDragForSelection() {
+    final size = (context.findRenderObject() as RenderBox).size;
+    final corner = _simulationCorner;
+    if (corner == null) return;
+    if (!_simulationDragActive) {
+      final progress = _simulationAnimationCurve.transform(
+        _animController!.value,
+      );
+      _simulationTouch =
+          _simulationSettleFrom != null && _simulationSettleTarget != null
+          ? Offset.lerp(
+              _simulationSettleFrom,
+              _simulationSettleTarget,
+              progress,
+            )
+          : computeTapCurlTouchPoint(
+              size,
+              isForward: _isForward,
+              corner: corner,
+              t: progress,
+            );
+      _animController!.stop();
+      _simulationDragOrigin = Offset(
+        corner.isLeft ? 0 : size.width,
+        corner.isTop ? 0 : size.height,
+      );
+      _simulationDragActive = true;
+    }
+    _settleSimulationDrag(commit: false);
+  }
+
+  void _handlePointerCancel(PointerCancelEvent event) {
+    if (event.pointer != _activePointer) return;
+    if (_simulationDragActive) _settleSimulationDrag(commit: false);
+    if (_selectionActive || _draggingSelectionHandle != null) {
+      _showSelectionToolbar(_lastPointerPosition!);
+    }
+    _resetPanTracking();
   }
 
   String _getSelectedText() {
@@ -1000,36 +1340,160 @@ class _ReadViewState extends State<ReadView>
     return currentY + _selectionPageOffset();
   }
 
-  void _dismissToolbar() {
-    setState(() {
-      _showToolbar = false;
-      _selectedText = null;
-      _toolbarPos = null;
-      _selStartLine = _selStartChar = _selEndLine = _selEndChar = null;
-      _selectionOnScrollPreviewPage = false;
-    });
+  Offset _selectionHandlePosition(_SelectionHandle handle) {
+    final isStart = handle == _SelectionHandle.start;
+    final lineIndex = (isStart ? _selStartLine : _selEndLine)!;
+    final line = _selectionPage.lines[lineIndex];
+    final char = (isStart ? _selStartChar : _selEndChar) ?? 0;
+    final width = (context.findRenderObject() as RenderBox).size.width;
+    final positions = line.characterLefts(
+      width - widget.config.pagePaddingHorizontal * 2,
+      justify: _usesDefaultJustify(line),
+    );
+    final x = positions.isEmpty
+        ? 0.0
+        : char >= positions.length
+        ? line.characterRight(positions.length - 1, positions)
+        : positions[char.clamp(0, positions.length - 1)];
+    return Offset(
+      _lineStartX(line, width) + x,
+      _getLineY(lineIndex) + line.lineHeight + 10,
+    );
   }
+
+  _SelectionHandle? _hitSelectionHandle(Offset position) {
+    if (_selStartLine == null || _selEndLine == null) return null;
+    _SelectionHandle? nearest;
+    var distance = 24.0;
+    for (final handle in _SelectionHandle.values) {
+      final candidate = (position - _selectionHandlePosition(handle)).distance;
+      if (candidate < distance) {
+        nearest = handle;
+        distance = candidate;
+      }
+    }
+    return nearest;
+  }
+
+  Widget _buildSelectionHandle(_SelectionHandle handle) {
+    final position = _selectionHandlePosition(handle);
+    return Positioned(
+      left: position.dx - 10,
+      top: position.dy - 10,
+      child: IgnorePointer(
+        child: SizedBox(
+          key: ValueKey('reader-selection-${handle.name}-handle'),
+          width: 20,
+          height: 20,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: Theme.of(context).colorScheme.primary,
+              shape: BoxShape.circle,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _clearSelection() {
+    _showToolbar = false;
+    _selectedText = null;
+    _toolbarPos = null;
+    _selStartLine = _selStartChar = _selEndLine = _selEndChar = null;
+    _selectionOnScrollPreviewPage = false;
+  }
+
+  void _dismissToolbar() => setState(_clearSelection);
 
   void _onAnimComplete() {
     if (!mounted) return;
 
+    final validTurn =
+        _activeTurnEpoch == _turnEpoch &&
+        _animFromPage == widget.page &&
+        _animToPage != null;
+    if (!validTurn) {
+      _invalidateActiveTurn();
+      return;
+    }
+
+    final forward = _isForward;
+    final shouldCommit = _turnCommitRequested;
+    final completedEpoch = _turnEpoch;
+    final sourcePage = widget.page;
+    // Keep the completed painter and input lock through this frame's paint.
+    // Layout can still invalidate a resized/configured/frozen turn before its
+    // business callback; clearing now would paint the old source for one frame.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted ||
+          completedEpoch != _turnEpoch ||
+          widget.page != sourcePage) {
+        return;
+      }
+      final commit = shouldCommit && !_hasActiveSelection;
+      setState(() {
+        _isAnimating = false;
+        _simulationDragActive = false;
+        _turnCommitRequested = false;
+        _clearSimulationFrame();
+      });
+      if (!commit) return;
+      final callback = forward ? widget.onNextPage : widget.onPreviousPage;
+      if (callback != null) unawaited(Future.sync(callback));
+    });
+  }
+
+  void _handleTurnInvalidation() {
+    _invalidateActiveTurn();
+    if (mounted) setState(() {});
+  }
+
+  void _invalidateActiveTurn() {
+    _resetPanTracking();
+    ++_turnEpoch;
+    _activeTurnEpoch = _turnEpoch;
+    _animController?.stop(canceled: false);
+    if (_animController != null && !_animController!.isDismissed) {
+      _animController!.reset();
+    }
+    _isAnimating = false;
+    _isResolvingTurn = false;
+    _simulationDragActive = false;
+    _turnCommitRequested = false;
+    _clearSimulationFrame();
+  }
+
+  void _clearSimulationFrame() {
+    _simulationTouch = null;
+    _simulationDragOrigin = null;
+    _simulationSettleFrom = null;
+    _simulationSettleTarget = null;
+    _animFromPage = null;
+    _animToPage = null;
+  }
+
+  void _finishSimulationTurn({required bool commit}) {
+    if (!mounted) return;
     final forward = _isForward;
     setState(() {
       _isAnimating = false;
-      _animFromPage = null;
-      _animToPage = null;
+      _turnCommitRequested = false;
+      _clearSimulationFrame();
     });
-
-    if (forward) {
-      final callback = widget.onNextPage;
-      if (callback != null) unawaited(Future.sync(callback));
-    } else {
-      final callback = widget.onPreviousPage;
-      if (callback != null) unawaited(Future.sync(callback));
-    }
+    if (!commit) return;
+    final callback = forward ? widget.onNextPage : widget.onPreviousPage;
+    if (callback != null) unawaited(Future.sync(callback));
   }
 
-  void _startAnimation(TextPage toPage, bool forward) {
+  void _startAnimation(
+    TextPage toPage,
+    bool forward, {
+    SimulationCorner? corner,
+    Duration? duration,
+    Curve curve = Curves.easeInOutCubic,
+    bool commit = true,
+  }) {
     final controller = _animController;
     if (controller == null) return;
 
@@ -1037,7 +1501,15 @@ class _ReadViewState extends State<ReadView>
       '[动画] 开始翻页动画: style=${widget.flipStyle}, forward=$forward',
       module: DebugFlags.pageFlipKey,
     );
-    controller.duration = _animationDuration(widget.flipStyle);
+    _activeTurnEpoch = ++_turnEpoch;
+    _turnCommitRequested = commit;
+    _simulationCorner = corner;
+    _simulationTouch = null;
+    _simulationDragOrigin = null;
+    _simulationSettleFrom = null;
+    _simulationSettleTarget = null;
+    _simulationAnimationCurve = curve;
+    controller.duration = duration ?? _animationDuration(widget.flipStyle);
     controller.reset();
     setState(() {
       _animFromPage = widget.page;
@@ -1053,7 +1525,7 @@ class _ReadViewState extends State<ReadView>
       PageFlipStyle.cover => const Duration(milliseconds: 420),
       PageFlipStyle.slide => const Duration(milliseconds: 460),
       PageFlipStyle.scroll => const Duration(milliseconds: 620),
-      PageFlipStyle.simulation => const Duration(milliseconds: 1040),
+      PageFlipStyle.simulation => simulationTapCurlDuration,
       PageFlipStyle.none => Duration.zero,
     };
   }
@@ -1129,7 +1601,9 @@ class _ReadViewState extends State<ReadView>
       }
     }
 
-    if (_isAnimating && _animFromPage != null && _animToPage != null) {
+    if ((_isAnimating || _simulationDragActive) &&
+        _animFromPage != null &&
+        _animToPage != null) {
       return _AnimationPainter(
         fromPage: _animFromPage!,
         toPage: _animToPage!,
@@ -1139,6 +1613,11 @@ class _ReadViewState extends State<ReadView>
         animation: _animController!,
         style: widget.flipStyle,
         isForward: _isForward,
+        simulationCorner: _simulationCorner,
+        simulationTouch: _simulationTouch,
+        simulationSettleFrom: _simulationSettleFrom,
+        simulationSettleTarget: _simulationSettleTarget,
+        simulationCurve: _simulationAnimationCurve,
         currentLineIndex: _currentLineIndex,
         searchKeyword: widget.searchKeyword,
         searchHitStartOffset: widget.searchHitStartOffset,
@@ -1199,7 +1678,7 @@ class _ReadViewState extends State<ReadView>
     if (firstLineY > toolbarHeight + padding) {
       top = firstLineY - toolbarHeight - padding;
     } else {
-      top = (lastLineBottom + padding).clamp(0, viewHeight - toolbarHeight);
+      top = (lastLineBottom + 32).clamp(0, viewHeight - toolbarHeight);
     }
 
     const approxToolbarWidth = 160.0;
@@ -1506,6 +1985,11 @@ class _AnimationPainter extends CustomPainter {
   final Animation<double> animation;
   final PageFlipStyle style;
   final bool isForward;
+  final SimulationCorner? simulationCorner;
+  final Offset? simulationTouch;
+  final Offset? simulationSettleFrom;
+  final Offset? simulationSettleTarget;
+  final Curve simulationCurve;
   final int currentLineIndex;
   final int? selectionStartLine;
   final int? selectionStartChar;
@@ -1528,6 +2012,11 @@ class _AnimationPainter extends CustomPainter {
     required this.animation,
     required this.style,
     required this.isForward,
+    this.simulationCorner,
+    this.simulationTouch,
+    this.simulationSettleFrom,
+    this.simulationSettleTarget,
+    this.simulationCurve = Curves.easeInOutCubic,
     this.currentLineIndex = -1,
     this.selectionStartLine,
     this.selectionStartChar,
@@ -1685,89 +2174,33 @@ class _AnimationPainter extends CustomPainter {
     TextPagePainter from,
     TextPagePainter to,
   ) {
-    final eased = Curves.easeInOutCubic.transform(progress);
-    final turnWidth = size.width * eased;
-    final leadingX = isForward ? size.width - turnWidth : turnWidth;
-
-    if (isForward) {
-      to.paint(canvas, size);
-      canvas.save();
-      canvas.clipRect(Rect.fromLTWH(0, 0, leadingX, size.height));
-      from.paint(canvas, size);
-      canvas.restore();
-    } else {
-      to.paint(canvas, size);
-      canvas.save();
-      canvas.clipRect(
-        Rect.fromLTWH(leadingX, 0, size.width - leadingX, size.height),
-      );
-      from.paint(canvas, size);
-      canvas.restore();
-    }
-
-    final foldWidth = (size.width * 0.16 * (1 - eased)).clamp(18.0, 90.0);
-    final foldRect = isForward
-        ? Rect.fromLTWH(
-            (leadingX - foldWidth).clamp(0.0, size.width),
-            0,
-            foldWidth,
-            size.height,
-          )
-        : Rect.fromLTWH(
-            leadingX.clamp(0.0, size.width),
-            0,
-            foldWidth,
-            size.height,
-          );
-
-    final highlight = Paint()
-      ..shader = LinearGradient(
-        begin: isForward ? Alignment.centerLeft : Alignment.centerRight,
-        end: isForward ? Alignment.centerRight : Alignment.centerLeft,
-        colors: [
-          Colors.white.withValues(alpha: 0.02),
-          Colors.white.withValues(alpha: 0.28 * (1 - eased)),
-          Colors.black.withValues(alpha: 0.18 * (1 - eased)),
-        ],
-      ).createShader(foldRect);
-    canvas.drawRect(foldRect, highlight);
-
-    _paintVerticalShadow(
-      canvas,
-      size,
-      leadingX,
-      isForward,
-      opacity: 0.38 * (1 - (eased - 0.4).abs()).clamp(0.0, 1.0),
-      widthFactor: 0.07,
+    final corner =
+        simulationCorner ??
+        (isForward
+            ? SimulationCorner.bottomRight
+            : SimulationCorner.bottomLeft);
+    final eased = simulationCurve.transform(progress.clamp(0.0, 1.0));
+    final touch =
+        simulationTouch ??
+        (simulationSettleFrom != null && simulationSettleTarget != null
+            ? Offset.lerp(simulationSettleFrom, simulationSettleTarget, eased)!
+            : computeTapCurlTouchPoint(
+                size,
+                isForward: isForward,
+                corner: corner,
+                t: eased,
+              ));
+    final geometry = SimulationCurlGeometry.compute(
+      size: size,
+      touch: touch,
+      corner: corner,
     );
-
-    final curlPath = Path();
-    if (isForward) {
-      curlPath
-        ..moveTo(leadingX, 0)
-        ..quadraticBezierTo(
-          leadingX + foldWidth * 0.7,
-          size.height / 2,
-          leadingX,
-          size.height,
-        );
-    } else {
-      curlPath
-        ..moveTo(leadingX, 0)
-        ..quadraticBezierTo(
-          leadingX - foldWidth * 0.7,
-          size.height / 2,
-          leadingX,
-          size.height,
-        );
-    }
-    canvas.drawPath(
-      curlPath,
-      Paint()
-        ..color = Colors.white.withValues(alpha: 0.18 * (1 - eased))
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2,
+    final pagePainter = SimulationPagePainter(
+      geometry: geometry,
+      fromPainter: from,
+      toPainter: to,
     );
+    pagePainter.paint(canvas, size);
   }
 
   void _paintVerticalShadow(
@@ -1836,6 +2269,11 @@ class _AnimationPainter extends CustomPainter {
         oldDelegate.backgroundImage != backgroundImage ||
         oldDelegate.style != style ||
         oldDelegate.isForward != isForward ||
+        oldDelegate.simulationCorner != simulationCorner ||
+        oldDelegate.simulationTouch != simulationTouch ||
+        oldDelegate.simulationSettleFrom != simulationSettleFrom ||
+        oldDelegate.simulationSettleTarget != simulationSettleTarget ||
+        oldDelegate.simulationCurve != simulationCurve ||
         oldDelegate.currentLineIndex != currentLineIndex ||
         oldDelegate.selectionStartLine != selectionStartLine ||
         oldDelegate.selectionStartChar != selectionStartChar ||

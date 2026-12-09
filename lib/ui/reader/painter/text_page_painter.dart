@@ -782,12 +782,12 @@ class TextPagePainter extends CustomPainter {
       return sChar < eChar ? (sChar, eChar) : (eChar, sChar);
     }
     if (lineIndex == sLine) {
-      return sChar < eChar
+      return sLine < eLine
           ? (sChar, page.lines[lineIndex].charCount)
           : (0, sChar);
     }
     if (lineIndex == eLine) {
-      return sChar < eChar
+      return sLine < eLine
           ? (0, eChar)
           : (eChar, page.lines[lineIndex].charCount);
     }

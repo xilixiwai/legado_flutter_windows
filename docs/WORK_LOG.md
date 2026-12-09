@@ -4346,3 +4346,24 @@ token 侧核实无问题：`_syncCookies` 每轮轮询都存并持久化到 `coo
 - 纯删除与文档改动，无行为变更。
 
 \r\n
+## 仿真翻页第 2 步接入（2026-12-10，未提交）
+
+- **目标与验收**：将第 1 步纯贝塞尔几何接入 `ReadView`／`ReadPage`，替换旧竖直灰带仿真；点击按 Y 选角、键盘轻量桥接、拖拽跟手／回弹、长按选字优先、Resize／冻结／配置变化失效 turn token；保留其他翻页模式与现有 generation／冻结快照／`ui.Image` 延后释放不变量。自动几何／桥接测试与静态分析为 `PASS`；真实 Windows 视觉、DPI、复杂手势和 60fps 观测为 `UNVERIFIED`。
+- **实际完成／未完成**：新增独立 `simulation_page_painter.dart`，按 reveal→纸背→正面三域绘制，逐域 `save→clipRect→clipPath→draw→restore`，读取而不改写几何反射矩阵；纸背使用主题适配纸色、低透明镜像正文、局部折痕阴影／高光，不新增截图或 `ui.Image` 所有权。`read_view.dart` 接入几何逐帧绘制、点击角点、拖拽触点、释放提交／回弹、EPUB 链接优先、选字态阻断、Resize／配置／相邻页变化和边界异步 resolver epoch。`read_page.dart` 通过 `ValueNotifier<SimulationTurnRequest?>` 把左右键／PageUp／PageDown／Space 转交动画，冻结显示递增 invalidation；业务提交仍走原 `_nextPage`／`_previousPage`。新增无数据库的桥接行为测试。真实选区手柄专门控件和实际 Windows 长按／鼠标速度仍需实窗核对。
+- **修改范围**：`lib/ui/reader/simulation/simulation_page_painter.dart`、`lib/ui/reader/read_view.dart`、`lib/ui/reader/read_page.dart`、`test/ui/reader/simulation_page_turn_test.dart`；保留第 1 步 `simulation_curl_geometry.dart` 及其测试；本日志。未改版本、依赖、schema、生成代码、`data/legado.db`、Release／BAT；未执行 `git add`／`commit`／`push`。
+- **证据与验证**：`dart analyze --fatal-infos lib` 退出 0，`dart analyze --fatal-infos` 目标生产与两份仿真测试退出 0，均 `No issues found`；定向 `flutter test --no-pub --reporter expanded test/ui/reader/simulation_curl_geometry_test.dart test/ui/reader/simulation_page_turn_test.dart` 共 11 项通过；`flutter test --no-pub --reporter expanded test/ui/reader/read_chapter_transition_test.dart test/ui/reader/read_menu_layout_test.dart` 共 38 项通过；`git diff --check` 退出 0。测试过程均有持续输出，未触发 30 秒静默中止。证据对应当前未提交工作树。
+- **未验证与风险**：未运行 Windows 实窗／长时阅读或真实鼠标长按，不能声称视觉效果、DPI、帧率和所有手柄路径已通过；未新增 `RepaintBoundary`／截图，因此没有新的 `ui.Image` 释放风险。`SimulationPagePainter` 在透明自定义背景下通过纸背底色承托仍需实窗检查；连续键盘请求在 ReadView 活动 turn 时丢弃，业务边界仍由原 reader 门禁处理。
+- **当前状态与负责人**：任务整体 `PENDING_USER`；自动验收项 `PASS`，真实视觉／输入项 `UNVERIFIED`；owner=`/root`。并行只读审查已确认 API、反射矩阵和生命周期边界，Painter Agent 只新增独立文件。
+- **下一步或停止条件**：停止代码扩展，保留未暂存工作树供用户实窗验收。用户若确认 Windows 视觉与交互，再另行安排手柄专门控件、真实 DPI／60fps 记录和最终 Git 收尾；本轮不暂存、提交或推送。
+- **规范版本与来源**：已实际加载 `E:/AI/AiCoding/ai_standards/AI_ENGINEERING_STANDARD.md`，版本 `2.6.0-rc.4` 候选修订版（2026-12-08）；遵循项目 `AGENTS.md` 与用户本轮数据库／Git／30 秒静默限制。
+
+## 仿真翻页第 2 步接力收口（2026-12-10，未提交）
+
+- **目标与验收**：本轮限定修复实际水平拖动方向、内部起手映射、长按选字／选区手柄仲裁，并补真正 Widget 行为与生命周期测试。四角点击、五类真实 ReadPage 按键与防堆叠、跟手／提交／回弹／Cancel、五模式选字、链接、Resize／配置／冻结／resolver／dispose、图片替换帧契约等自动验收项为 `PASS`；Windows 实窗输入／视觉／DPI／30 分钟连续阅读为 `UNVERIFIED`。
+- **实际完成／未完成**：正文统一由单指针路径仲裁，按下保留选字锚点与 260ms 长按 Timer，24px 内抖动不丢锚；严格超过 24px 且水平分量大于垂直 1.2 倍才认领水平拖页。方向按实际净 dx 锁定（左拖前翻、右拖后翻），角点加位移并用 smoothstep 平滑消除内部起手偏移；释放按方向投影的累计距离／速度判定，反拖与 PointerCancel 回正，沿既有估算时长和 easeOutCubic 收束。选字／起止手柄独占后续移动并阻断翻页、仿真、按键与滚轮；空白点按仅退出，EPUB 链接先于翻页。长按可撤销未提交卷页／pending resolver，按 epoch 拒绝迟到提交。补真实起止手柄及跨越端点复制，修正跨行高亮按行序而非字符索引判方向。动画完成态保留至本帧 paint 后再校验并提交，避免旧页闪回，同时拦截完成同帧 Resize。实际 Windows 验收尚未执行。
+- **修改范围**：本轮仅改 `lib/ui/reader/read_view.dart`、`lib/ui/reader/painter/text_page_painter.dart`、`test/ui/reader/simulation_page_turn_test.dart` 与本日志（仅追加，保留原字节和换行）。`read_page.dart`、`simulation_curl_geometry.dart`、`simulation_page_painter.dart`、`simulation_curl_geometry_test.dart` 仅复核，SHA-256 与开工一致；继承的未暂存与未跟踪资产完整保留。无依赖、版本、schema 或生成代码改动。
+- **证据与验证**：对应 master/483d7b79863e41538cd4f058d36dcead32124c6d 加当前未提交工作树；`dart analyze --fatal-infos lib test/ui/reader/simulation_curl_geometry_test.dart test/ui/reader/simulation_page_turn_test.dart` 退出 0、No issues found。`flutter test --no-pub --reporter expanded --concurrency=1` 最终同轮几何 9、仿真 Widget 40、切章 22、菜单 16、既有手势 15，合计 102/102，退出 0（用户指定四组合计 87/87）。三模式完成帧实际像素与终态、同帧 Resize 撤销、长按抢占、跨行高亮均有断言；ReadPage 测试使用内存 Drift，并复用 reader_lifecycle 清理。最终格式化退出 0，git diff --check 退出 0；UTF-8 无新增替换字符。命令、输出和被测文件哈希见 `build/task-tmp/simulation-step2-close-20261210/delivery-evidence.json`、`delivery-analyze.log`、`delivery-tests.log`。初始沙盒 BAT 入口静默 30 秒后已中止并清理，最终用同 SDK 的 dart.exe／flutter_tools.snapshot 加 30 秒静默 watchdog，最终测试未静默超时。
+- **未验证与风险**：未运行 Windows 实窗、真实鼠标／触屏／DPI、60fps 或 30 分钟阅读观察，亦未运行全仓测试／Release 构建，不能用 Widget 通过替代这些证据。独立只读手势及键盘／生命周期复核未发现剩余必须修项；未新增生产 ui.Image 所有权，原 live／snapshot 与帧后释放由既有切章回归验证。测试所有数据和进度均隔离到任务临时目录，未写真实 `data/legado.db`。
+- **当前状态与负责人**：代码与指定自动门禁 `PASS`，整体 `PENDING_USER`（仅剩实际 Windows 验收），owner=`/root`；独立复核=`gesture_review`／`keyboard_lifecycle_review`。未执行 git add／git commit／git push，暂存区为空。
+- **下一步或停止条件**：停止本轮源码扩展，保留未暂存工作树及证据供本机实窗验收；本轮继续禁止暂存、提交和推送，不启动会使用真实数据库的阅读器，不扩展为重构或其他候选任务。本条取代上一条中“真实选区手柄尚待另行安排”的未完成口径，手柄现已实现并有 Widget 验证。
+- **规范版本与来源**：已实际加载本机唯一权威 `E:/AI/AiCoding/ai_standards/AI_ENGINEERING_STANDARD.md`，Version=`2.6.0-rc.4`，Status=候选修订版，2026-12-08；遵循项目 AGENTS／DEVELOPMENT_LOOP 及用户本轮 Git／数据库／30 秒静默限制。

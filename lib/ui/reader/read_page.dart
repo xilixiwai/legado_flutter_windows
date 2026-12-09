@@ -388,6 +388,10 @@ class _ReadPageState extends State<ReadPage>
   late TtsProvider _ttsProvider;
   late ReadConfigProvider _readConfigProvider;
   final FocusNode _focusNode = FocusNode();
+  final ValueNotifier<SimulationTurnRequest?> _simulationTurnRequests =
+      ValueNotifier(null);
+  final ValueNotifier<int> _readerTurnInvalidations = ValueNotifier(0);
+  int _simulationTurnSerial = 0;
   final ChapterPreloader _preloader = ChapterPreloader();
   CacheDao? _cacheDao;
   BookSource? _runtimeSource;
@@ -935,6 +939,8 @@ class _ReadPageState extends State<ReadPage>
       hideOverlay: shouldHideOverlay,
     );
     _disposeReaderImages();
+    _simulationTurnRequests.dispose();
+    _readerTurnInvalidations.dispose();
     _focusNode.dispose();
     super.dispose();
     LogHelper.debug('[Reader] dispose 完成');
@@ -4213,16 +4219,16 @@ class _ReadPageState extends State<ReadPage>
     switch (event.logicalKey) {
       case LogicalKeyboardKey.arrowRight:
       case LogicalKeyboardKey.pageDown:
-        _nextPage();
+        _requestKeyboardPageTurn(forward: true);
         return KeyEventResult.handled;
 
       case LogicalKeyboardKey.arrowLeft:
       case LogicalKeyboardKey.pageUp:
-        _previousPage();
+        _requestKeyboardPageTurn(forward: false);
         return KeyEventResult.handled;
 
       case LogicalKeyboardKey.space:
-        _nextPage();
+        _requestKeyboardPageTurn(forward: true);
         return KeyEventResult.handled;
 
       case LogicalKeyboardKey.escape:
@@ -4248,6 +4254,24 @@ class _ReadPageState extends State<ReadPage>
     }
 
     return KeyEventResult.ignored;
+  }
+
+  void _requestKeyboardPageTurn({required bool forward}) {
+    if (_config.flipStyle == PageFlipStyle.simulation &&
+        !_showMenu &&
+        !_readerLoadBlocksInput &&
+        _hasReadyReaderPage) {
+      _simulationTurnRequests.value = SimulationTurnRequest(
+        forward: forward,
+        serial: ++_simulationTurnSerial,
+      );
+      return;
+    }
+    if (forward) {
+      unawaited(_nextPage());
+    } else {
+      unawaited(_previousPage());
+    }
   }
 
   @override
@@ -4449,6 +4473,7 @@ class _ReadPageState extends State<ReadPage>
       _pages[_currentPageIndex].chapterIndex == _currentChapterIndex;
 
   void _freezeReaderDisplay() {
+    if (!_readerImagesDisposed) _readerTurnInvalidations.value++;
     if (!_hasReadyReaderPage) return;
     final displayConfig = MoonThemeTokens.maybeOf(context) != null
         ? _moonDisplayConfig()
@@ -4678,6 +4703,8 @@ class _ReadPageState extends State<ReadPage>
       inlineImages: inlineImages ?? _epubInlineImages,
       onNextPage: _nextPage,
       onPreviousPage: _previousPage,
+      simulationTurnRequests: _simulationTurnRequests,
+      turnInvalidations: _readerTurnInvalidations,
       onToggleMenu: _toggleMenu,
       onUserInteraction: _pausePreloadingForInteraction,
       onLinkTap: _handleEpubLinkTap,
